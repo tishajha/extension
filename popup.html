@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Follow-Up Copilot</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand-mark">↗</div>
+        <div>
+          <h1>Follow-Up Copilot <small id="version"></small></h1>
+          <p id="pageStatus">Checking this conversation…</p>
+        </div>
+      </header>
+
+      <section id="composer">
+        <label>
+          Tone
+          <select id="tone">
+            <option value="professional and warm">Professional &amp; warm</option>
+            <option value="friendly and casual">Friendly &amp; casual</option>
+            <option value="concise and direct">Concise &amp; direct</option>
+            <option value="polite and persuasive">Polite &amp; persuasive</option>
+          </select>
+        </label>
+
+        <label>
+          What should this follow-up achieve?
+          <select id="goal">
+            <option value="Politely ask for an update and the next step.">Ask for an update</option>
+            <option value="Re-engage the recipient without sounding pushy.">Re-engage politely</option>
+            <option value="Confirm interest and suggest a short call.">Suggest a call</option>
+            <option value="Politely request to reschedule an interview. Briefly acknowledge the inconvenience, reaffirm interest in the opportunity, and use only the reason and alternative availability provided in the conversation or extra context. If no alternative times are provided, ask the recipient to suggest a suitable time instead of inventing dates.">Reschedule an interview</option>
+            <option value="Thank them and clearly state the next action.">Thank and clarify next action</option>
+          </select>
+        </label>
+
+        <label>
+          Extra context <span>(optional)</span>
+          <textarea id="notes" rows="2" maxlength="1500" placeholder="Example: Reason, preferred dates, or availability (Tuesday after 2 PM)."></textarea>
+        </label>
+
+        <button id="generate" class="primary">Generate follow-up</button>
+
+        <div id="draftSection" hidden>
+          <label>
+            Draft
+            <textarea id="draft" rows="8" spellcheck="true"></textarea>
+          </label>
+          <div class="button-row">
+            <button id="insert" class="primary">Insert into reply</button>
+            <button id="copy" class="secondary">Copy</button>
+          </div>
+        </div>
+      </section>
+
+      <p id="message" role="status" aria-live="polite"></p>
+
+      <details id="settings">
+        <summary>Settings</summary>
+        <div class="settings-body">
+          <label>
+            Gemini API key
+            <input id="apiKey" type="password" autocomplete="off" placeholder="Paste your Google AI Studio key" />
+          </label>
+          <label>
+            Model
+            <input id="model" type="text" autocomplete="off" value="gemini-3.5-flash-lite" />
+          </label>
+          <div class="button-row settings-buttons">
+            <button id="saveSettings" class="secondary">Save settings</button>
+            <button id="testConnection" class="secondary">Test API connection</button>
+          </div>
+          <p class="security-note">
+            Personal-use MVP: the Gemini key is stored in Chrome local extension storage. Do not publish an extension containing your key. Use a backend proxy for a shared/public version.
+          </p>
+        </div>
+      </details>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

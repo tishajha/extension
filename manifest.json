@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Follow-Up Copilot",
+  "version": "0.5.2",
+  "description": "Draft contextual follow-up replies for Gmail and LinkedIn conversations.",
+  "permissions": ["activeTab", "storage", "scripting"],
+  "host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
+    "https://mail.google.com/*",
+    "https://www.linkedin.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Follow-Up Copilot",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://mail.google.com/*"],
+      "js": ["content/gmail.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.linkedin.com/*"],
+      "js": ["content/linkedin.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
