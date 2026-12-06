@@ -8,7 +8,8 @@ const requiredFiles = [
   "popup.css",
   "popup.js",
   "content/gmail.js",
-  "content/linkedin.js"
+  "content/linkedin.js",
+  "content/generic-form.js"
 ];
 
 for (const path of requiredFiles) {
@@ -17,7 +18,7 @@ for (const path of requiredFiles) {
 
 const manifest = JSON.parse(await readFile("manifest.json", "utf8"));
 if (manifest.manifest_version !== 3) throw new Error("Manifest must use version 3.");
-if (manifest.version !== "0.5.2") throw new Error("Expected extension version 0.5.2.");
+if (manifest.version !== "0.7.0") throw new Error("Expected extension version 0.7.0.");
 if (!manifest.permissions?.includes("scripting")) throw new Error("Missing scripting permission for on-demand injection.");
 if (!manifest.host_permissions?.includes("https://generativelanguage.googleapis.com/*")) throw new Error("Missing Gemini API host permission.");
 if (manifest.host_permissions?.some((host) => host.includes("openai.com"))) throw new Error("OpenAI host permission should be removed.");
@@ -26,11 +27,51 @@ if (!manifest.action?.default_popup) throw new Error("Missing popup.");
 if (manifest.content_scripts?.length !== 2) throw new Error("Expected Gmail and LinkedIn content scripts.");
 
 const popup = await readFile("popup.html", "utf8");
-for (const id of ["generate", "draft", "insert", "apiKey", "model", "testConnection"]) {
+for (const id of [
+  "workflow",
+  "generate",
+  "draft",
+  "insert",
+  "opportunityPost",
+  "applicationFields",
+  "formField",
+  "scanFields",
+  "answerLength",
+  "answerNotes",
+  "outreachFormat",
+  "compensationPolicy",
+  "careerProfile",
+  "targetRoles",
+  "experienceSummary",
+  "skills",
+  "saveProfile",
+  "apiKey",
+  "model",
+  "testConnection"
+]) {
   if (!popup.includes(`id="${id}"`)) throw new Error(`Popup is missing #${id}.`);
 }
 if (!popup.includes(">Reschedule an interview</option>")) {
   throw new Error("Popup is missing the interview rescheduling goal.");
+}
+if (!popup.includes(">Respond to a job opportunity</option>")) {
+  throw new Error("Popup is missing the opportunity outreach workflow.");
+}
+if (!popup.includes(">Answer a form or application question</option>")) {
+  throw new Error("Popup is missing the generic application-answer workflow.");
+}
+
+const background = await readFile("background.js", "utf8");
+if (!background.includes("GENERATE_OPPORTUNITY_OUTREACH")) {
+  throw new Error("Background worker is missing opportunity outreach generation.");
+}
+if (!background.includes("GENERATE_APPLICATION_ANSWER")) {
+  throw new Error("Background worker is missing application answer generation.");
+}
+
+const genericForm = await readFile("content/generic-form.js", "utf8");
+for (const messageType of ["GET_FORM_FIELDS", "FILL_FORM_FIELD", "PING_FORM_ASSISTANT"]) {
+  if (!genericForm.includes(messageType)) throw new Error(`Generic form assistant is missing ${messageType}.`);
 }
 
 console.log("✓ Manifest and required extension files are valid.");

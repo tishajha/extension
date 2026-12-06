@@ -1,15 +1,43 @@
+const PROFILE_STORAGE_KEY = "careerProfile";
+
 const elements = {
   pageStatus: document.querySelector("#pageStatus"),
   version: document.querySelector("#version"),
+  workflow: document.querySelector("#workflow"),
   tone: document.querySelector("#tone"),
+  followUpFields: document.querySelector("#followUpFields"),
+  opportunityFields: document.querySelector("#opportunityFields"),
+  applicationFields: document.querySelector("#applicationFields"),
   goal: document.querySelector("#goal"),
   notes: document.querySelector("#notes"),
+  opportunityPost: document.querySelector("#opportunityPost"),
+  outreachFormat: document.querySelector("#outreachFormat"),
+  compensationPolicy: document.querySelector("#compensationPolicy"),
+  opportunityNotes: document.querySelector("#opportunityNotes"),
+  formField: document.querySelector("#formField"),
+  scanFields: document.querySelector("#scanFields"),
+  answerLength: document.querySelector("#answerLength"),
+  answerNotes: document.querySelector("#answerNotes"),
   generate: document.querySelector("#generate"),
   draftSection: document.querySelector("#draftSection"),
   draft: document.querySelector("#draft"),
   insert: document.querySelector("#insert"),
   copy: document.querySelector("#copy"),
   message: document.querySelector("#message"),
+  careerProfile: document.querySelector("#careerProfile"),
+  profileStatus: document.querySelector("#profileStatus"),
+  profileName: document.querySelector("#profileName"),
+  targetRoles: document.querySelector("#targetRoles"),
+  experienceSummary: document.querySelector("#experienceSummary"),
+  skills: document.querySelector("#skills"),
+  achievements: document.querySelector("#achievements"),
+  workPreferences: document.querySelector("#workPreferences"),
+  availability: document.querySelector("#availability"),
+  compensation: document.querySelector("#compensation"),
+  resumeUrl: document.querySelector("#resumeUrl"),
+  portfolioUrl: document.querySelector("#portfolioUrl"),
+  profileNotes: document.querySelector("#profileNotes"),
+  saveProfile: document.querySelector("#saveProfile"),
   settings: document.querySelector("#settings"),
   apiKey: document.querySelector("#apiKey"),
   model: document.querySelector("#model"),
@@ -19,11 +47,15 @@ const elements = {
 
 let activeTabId;
 let pageContext;
+let detectedFormFields = [];
 
 document.addEventListener("DOMContentLoaded", initialize);
+elements.workflow.addEventListener("change", updateWorkflow);
+elements.scanFields.addEventListener("click", scanFormFields);
 elements.generate.addEventListener("click", generateDraft);
 elements.insert.addEventListener("click", insertDraft);
 elements.copy.addEventListener("click", copyDraft);
+elements.saveProfile.addEventListener("click", saveCareerProfile);
 elements.saveSettings.addEventListener("click", saveSettings);
 elements.testConnection.addEventListener("click", testConnection);
 
@@ -33,9 +65,12 @@ window.addEventListener("unhandledrejection", (event) => {
 
 async function initialize() {
   elements.version.textContent = `v${chrome.runtime.getManifest().version}`;
-  const settings = await chrome.storage.local.get(["geminiApiKey", "geminiModel"]);
+  const settings = await chrome.storage.local.get(["geminiApiKey", "geminiModel", PROFILE_STORAGE_KEY]);
   elements.apiKey.value = settings.geminiApiKey || "";
   elements.model.value = settings.geminiModel || "gemini-3.5-flash-lite";
+  populateCareerProfile(settings[PROFILE_STORAGE_KEY] || {});
+  updateProfileStatus(settings[PROFILE_STORAGE_KEY]);
+  updateWorkflow();
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   activeTabId = tab?.id;
@@ -43,13 +78,10 @@ async function initialize() {
   try {
     await ensureContentScript(tab);
     pageContext = await sendToActiveTab({ type: "GET_CONVERSATION" });
-    if (!pageContext?.conversation) {
-      throw new Error("Open a conversation first, then try again.");
-    }
+    if (!pageContext?.conversation) throw new Error("Open a conversation first, then try again.");
     elements.pageStatus.textContent = formatPageStatus(pageContext);
-  } catch (error) {
-    elements.pageStatus.textContent = "Open a Gmail or LinkedIn conversation";
-    showMessage(normalizeTabError(error), "error");
+  } catch (_error) {
+    elements.pageStatus.textContent = "Paste an opportunity, or open Gmail/LinkedIn";
   }
 
   if (!settings.geminiApiKey) {
@@ -58,12 +90,137 @@ async function initialize() {
   }
 }
 
+function updateWorkflow() {
+  const isOpportunity = elements.workflow.value === "opportunity";
+  const isApplication = elements.workflow.value === "application";
+  elements.followUpFields.hidden = isOpportunity || isApplication;
+  elements.opportunityFields.hidden = !isOpportunity;
+  elements.applicationFields.hidden = !isApplication;
+  elements.generate.textContent = isOpportunity
+    ? "Generate outreach message"
+    : isApplication
+      ? "Generate answer"
+      : "Generate follow-up";
+  elements.insert.textContent = isOpportunity
+    ? "Insert into message"
+    : isApplication
+      ? "Fill selected field"
+      : "Insert into reply";
+  elements.pageStatus.textContent = isOpportunity
+    ? "Paste a LinkedIn opportunity post below"
+    : isApplication
+      ? "Scan the current page for answer fields"
+      : pageContext?.conversation
+        ? formatPageStatus(pageContext)
+        : "Open a Gmail or LinkedIn conversation";
+  elements.draftSection.hidden = true;
+  showMessage("");
+}
+
 async function generateDraft() {
+  if (elements.workflow.value === "opportunity") {
+    await generateOpportunityDraft();
+    return;
+  }
+  if (elements.workflow.value === "application") {
+    await generateApplicationAnswer();
+    return;
+  }
+  await generateFollowUpDraft();
+}
+
+async function scanFormFields() {
+  setBusy(elements.scanFields, true, "Scanning…");
+  showMessage("Scanning visible answer fields on this page…");
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    activeTabId = tab?.id;
+    await ensureGenericFormScript(tab);
+    const result = await sendToActiveTab({ type: "GET_FORM_FIELDS" });
+    if (!result?.ok) throw new Error(result?.error || "Could not scan this page.");
+    detectedFormFields = result.fields || [];
+    renderFormFields(detectedFormFields);
+    elements.pageStatus.textContent = `${result.pageTitle || "Current page"} · ${detectedFormFields.length} answer fields found`;
+    showMessage(
+      detectedFormFields.length
+        ? "Select a question, then generate an answer."
+        : "No supported visible text-answer fields were found on this page.",
+      detectedFormFields.length ? "success" : "error"
+    );
+  } catch (error) {
+    detectedFormFields = [];
+    renderFormFields([]);
+    showMessage(normalizeTabError(error), "error");
+  } finally {
+    setBusy(elements.scanFields, false, "Scan page");
+  }
+}
+
+function renderFormFields(fields) {
+  elements.formField.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = fields.length ? "Select a detected question" : "No questions detected";
+  elements.formField.appendChild(placeholder);
+  fields.forEach((field, index) => {
+    const option = document.createElement("option");
+    option.value = field.id;
+    option.textContent = `${index + 1}. ${field.question || field.placeholder || "Text field"}`.slice(0, 180);
+    elements.formField.appendChild(option);
+  });
+}
+
+async function generateApplicationAnswer() {
+  const field = detectedFormFields.find((item) => item.id === elements.formField.value);
+  if (!field) {
+    showMessage("Scan the page and select a question first.", "error");
+    return;
+  }
+
+  setBusy(elements.generate, true, "Drafting…");
+  showMessage("Drafting a truthful answer from your saved career profile…");
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    activeTabId = tab?.id;
+    const settings = await chrome.storage.local.get(["geminiApiKey", "geminiModel", PROFILE_STORAGE_KEY]);
+    const profile = settings[PROFILE_STORAGE_KEY];
+    if (!hasRequiredCareerProfile(profile)) {
+      elements.careerProfile.open = true;
+      throw new Error("Save at least your target roles, experience summary, and skills in Career profile first.");
+    }
+
+    const result = await chrome.runtime.sendMessage({
+      type: "GENERATE_APPLICATION_ANSWER",
+      payload: {
+        apiKey: settings.geminiApiKey,
+        model: settings.geminiModel || "gemini-3.5-flash-lite",
+        question: field.question,
+        placeholder: field.placeholder,
+        currentValue: field.currentValue,
+        maxLength: field.maxLength,
+        pageTitle: tab?.title,
+        pageUrl: tab?.url,
+        tone: elements.tone.value,
+        answerLength: elements.answerLength.value,
+        notes: elements.answerNotes.value,
+        profile
+      }
+    });
+    showGeneratedDraft(result);
+  } catch (error) {
+    showMessage(error?.message || "Could not generate an answer.", "error");
+  } finally {
+    setBusy(elements.generate, false, "Generate answer");
+  }
+}
+
+async function generateFollowUpDraft() {
   setBusy(elements.generate, true, "Drafting…");
   showMessage("Reading the conversation and drafting a reply…");
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    activeTabId = tab?.id;
     await ensureContentScript(tab);
     pageContext = await sendToActiveTab({ type: "GET_CONVERSATION" });
     if (!pageContext?.conversation) {
@@ -82,15 +239,7 @@ async function generateDraft() {
         notes: elements.notes.value
       }
     });
-
-    if (!result?.ok) {
-      throw new Error(result?.error || "Could not generate a draft.");
-    }
-
-    elements.draft.value = result.draft;
-    elements.draftSection.hidden = false;
-    const modelNote = result.model ? ` Generated with ${result.model}.` : "";
-    showMessage(`Draft ready.${modelNote} Review it before inserting or sending.`, "success");
+    showGeneratedDraft(result);
   } catch (error) {
     showMessage(normalizeTabError(error), "error");
   } finally {
@@ -98,22 +247,152 @@ async function generateDraft() {
   }
 }
 
+async function generateOpportunityDraft() {
+  const post = elements.opportunityPost.value.trim();
+  if (!post) {
+    showMessage("Paste the LinkedIn opportunity post first.", "error");
+    return;
+  }
+
+  setBusy(elements.generate, true, "Drafting…");
+  showMessage("Matching the opportunity with your saved career profile…");
+
+  try {
+    const settings = await chrome.storage.local.get(["geminiApiKey", "geminiModel", PROFILE_STORAGE_KEY]);
+    const profile = settings[PROFILE_STORAGE_KEY];
+    if (!hasRequiredCareerProfile(profile)) {
+      elements.careerProfile.open = true;
+      throw new Error("Save at least your target roles, experience summary, and skills in Career profile first.");
+    }
+
+    const result = await chrome.runtime.sendMessage({
+      type: "GENERATE_OPPORTUNITY_OUTREACH",
+      payload: {
+        apiKey: settings.geminiApiKey,
+        model: settings.geminiModel || "gemini-3.5-flash-lite",
+        post,
+        tone: elements.tone.value,
+        format: elements.outreachFormat.value,
+        compensationPolicy: elements.compensationPolicy.value,
+        notes: elements.opportunityNotes.value,
+        profile
+      }
+    });
+    showGeneratedDraft(result);
+  } catch (error) {
+    showMessage(error?.message || "Could not generate the opportunity message.", "error");
+  } finally {
+    setBusy(elements.generate, false, "Generate outreach message");
+  }
+}
+
+function showGeneratedDraft(result) {
+  if (!result?.ok) throw new Error(result?.error || "Could not generate a draft.");
+  elements.draft.value = result.draft;
+  elements.draftSection.hidden = false;
+  const modelNote = result.model ? ` Generated with ${result.model}.` : "";
+  showMessage(`Draft ready.${modelNote} Review it before inserting or sending.`, "success");
+}
+
 async function insertDraft() {
   const text = elements.draft.value.trim();
   if (!text) return;
 
   try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    activeTabId = tab?.id;
+    if (elements.workflow.value === "application") {
+      const fieldId = elements.formField.value;
+      if (!fieldId) throw new Error("Scan the page and select a question first.");
+      await ensureGenericFormScript(tab);
+      const result = await sendToActiveTab({ type: "FILL_FORM_FIELD", fieldId, text });
+      if (!result?.ok) throw new Error(result?.error || "Could not fill the selected field.");
+      showMessage(
+        result.truncated
+          ? "Filled the field and shortened the answer to its character limit. Review before submitting."
+          : "Filled the selected field. Review it before submitting the form.",
+        "success"
+      );
+      return;
+    }
+    await ensureContentScript(tab);
     const result = await sendToActiveTab({ type: "INSERT_DRAFT", text });
     if (!result?.ok) throw new Error(result?.error || "Could not find the reply box.");
-    showMessage("Inserted. Review it in the page before sending.", "success");
+    showMessage("Inserted. Review it on the page before sending.", "success");
   } catch (error) {
     showMessage(normalizeTabError(error), "error");
   }
 }
 
 async function copyDraft() {
-  await navigator.clipboard.writeText(elements.draft.value);
+  const text = elements.draft.value.trim();
+  if (!text) return;
+  await navigator.clipboard.writeText(text);
   showMessage("Draft copied.", "success");
+}
+
+async function saveCareerProfile() {
+  const profile = readCareerProfile();
+  if (!hasRequiredCareerProfile(profile)) {
+    showMessage("Add your target roles, experience summary, and skills before saving.", "error");
+    elements.careerProfile.open = true;
+    return;
+  }
+  if (!isOptionalHttpUrl(profile.resumeUrl) || !isOptionalHttpUrl(profile.portfolioUrl)) {
+    showMessage("Résumé and portfolio links must start with http:// or https://.", "error");
+    return;
+  }
+
+  await chrome.storage.local.set({ [PROFILE_STORAGE_KEY]: profile });
+  updateProfileStatus(profile);
+  showMessage("Career profile saved locally in this Chrome profile.", "success");
+}
+
+function readCareerProfile() {
+  return {
+    name: elements.profileName.value.trim(),
+    targetRoles: elements.targetRoles.value.trim(),
+    experienceSummary: elements.experienceSummary.value.trim(),
+    skills: elements.skills.value.trim(),
+    achievements: elements.achievements.value.trim(),
+    workPreferences: elements.workPreferences.value.trim(),
+    availability: elements.availability.value.trim(),
+    compensation: elements.compensation.value.trim(),
+    resumeUrl: elements.resumeUrl.value.trim(),
+    portfolioUrl: elements.portfolioUrl.value.trim(),
+    notes: elements.profileNotes.value.trim()
+  };
+}
+
+function populateCareerProfile(profile) {
+  elements.profileName.value = profile.name || "";
+  elements.targetRoles.value = profile.targetRoles || "";
+  elements.experienceSummary.value = profile.experienceSummary || "";
+  elements.skills.value = profile.skills || "";
+  elements.achievements.value = profile.achievements || "";
+  elements.workPreferences.value = profile.workPreferences || "";
+  elements.availability.value = profile.availability || "";
+  elements.compensation.value = profile.compensation || "";
+  elements.resumeUrl.value = profile.resumeUrl || "";
+  elements.portfolioUrl.value = profile.portfolioUrl || "";
+  elements.profileNotes.value = profile.notes || "";
+}
+
+function hasRequiredCareerProfile(profile) {
+  return Boolean(profile?.targetRoles?.trim() && profile?.experienceSummary?.trim() && profile?.skills?.trim());
+}
+
+function updateProfileStatus(profile) {
+  elements.profileStatus.textContent = hasRequiredCareerProfile(profile) ? "Saved" : "Not configured";
+}
+
+function isOptionalHttpUrl(value) {
+  if (!value) return true;
+  try {
+    return ["http:", "https:"].includes(new URL(value).protocol);
+  } catch (_error) {
+    return false;
+  }
 }
 
 async function saveSettings() {
@@ -128,7 +407,6 @@ async function saveSettings() {
 async function testConnection() {
   const apiKey = elements.apiKey.value.trim();
   const model = elements.model.value.trim() || "gemini-3.5-flash-lite";
-
   if (!apiKey) {
     showMessage("Paste your Gemini API key before testing.", "error");
     return;
@@ -136,14 +414,12 @@ async function testConnection() {
 
   setBusy(elements.testConnection, true, "Testing…");
   showMessage("Testing the API key and model…");
-
   try {
     const result = await chrome.runtime.sendMessage({
       type: "TEST_GEMINI_CONNECTION",
       payload: { apiKey, model }
     });
     if (!result?.ok) throw new Error(result?.error || "The API test failed.");
-
     await chrome.storage.local.set({ geminiApiKey: apiKey, geminiModel: model });
     await chrome.storage.local.remove(["openaiApiKey", "openaiModel"]);
     showMessage("API connection works. Your settings were saved.", "success");
@@ -168,7 +444,7 @@ async function ensureContentScript(tab) {
   } else if (tab.url.startsWith("https://www.linkedin.com/")) {
     file = "content/linkedin.js";
   } else {
-    throw new Error("Open a Gmail email thread or LinkedIn message conversation first.");
+    throw new Error("Open Gmail or LinkedIn to insert the draft, or use Copy instead.");
   }
 
   try {
@@ -177,8 +453,22 @@ async function ensureContentScript(tab) {
   } catch (_error) {
     // The tab was open before installation/update. Inject the current reader now.
   }
-
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: [file] });
+}
+
+async function ensureGenericFormScript(tab) {
+  if (!tab?.id || !tab?.url) throw new Error("No active browser tab was found.");
+  if (!/^https?:\/\//i.test(tab.url)) {
+    throw new Error("This browser page cannot be accessed. Open a normal http or https website.");
+  }
+
+  try {
+    const response = await chrome.tabs.sendMessage(tab.id, { type: "PING_FORM_ASSISTANT" });
+    if (response?.ok) return;
+  } catch (_error) {
+    // Inject only after the user opens the extension on the active website.
+  }
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content/generic-form.js"] });
 }
 
 function formatPageStatus(context) {
@@ -199,7 +489,7 @@ function showMessage(text, type = "") {
 
 function normalizeTabError(error) {
   if (/Receiving end does not exist|Could not establish connection/i.test(error?.message || "")) {
-    return "This page is not supported. Open Gmail or LinkedIn and reload the page once after installing the extension.";
+    return "Reload the website once after installing or updating the extension, then try again.";
   }
   return error?.message || "Something went wrong.";
 }

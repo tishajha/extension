@@ -18,6 +18,15 @@
 
       <section id="composer">
         <label>
+          Workflow
+          <select id="workflow">
+            <option value="follow-up">Follow up on a conversation</option>
+            <option value="opportunity">Respond to a job opportunity</option>
+            <option value="application">Answer a form or application question</option>
+          </select>
+        </label>
+
+        <label>
           Tone
           <select id="tone">
             <option value="professional and warm">Professional &amp; warm</option>
@@ -27,21 +36,83 @@
           </select>
         </label>
 
-        <label>
-          What should this follow-up achieve?
-          <select id="goal">
-            <option value="Politely ask for an update and the next step.">Ask for an update</option>
-            <option value="Re-engage the recipient without sounding pushy.">Re-engage politely</option>
-            <option value="Confirm interest and suggest a short call.">Suggest a call</option>
-            <option value="Politely request to reschedule an interview. Briefly acknowledge the inconvenience, reaffirm interest in the opportunity, and use only the reason and alternative availability provided in the conversation or extra context. If no alternative times are provided, ask the recipient to suggest a suitable time instead of inventing dates.">Reschedule an interview</option>
-            <option value="Thank them and clearly state the next action.">Thank and clarify next action</option>
-          </select>
-        </label>
+        <div id="followUpFields">
+          <label>
+            What should this follow-up achieve?
+            <select id="goal">
+              <option value="Politely ask for an update and the next step.">Ask for an update</option>
+              <option value="Re-engage the recipient without sounding pushy.">Re-engage politely</option>
+              <option value="Confirm interest and suggest a short call.">Suggest a call</option>
+              <option value="Politely request to reschedule an interview. Briefly acknowledge the inconvenience, reaffirm interest in the opportunity, and use only the reason and alternative availability provided in the conversation or extra context. If no alternative times are provided, ask the recipient to suggest a suitable time instead of inventing dates.">Reschedule an interview</option>
+              <option value="Thank them and clearly state the next action.">Thank and clarify next action</option>
+            </select>
+          </label>
 
-        <label>
-          Extra context <span>(optional)</span>
-          <textarea id="notes" rows="2" maxlength="1500" placeholder="Example: Reason, preferred dates, or availability (Tuesday after 2 PM)."></textarea>
-        </label>
+          <label>
+            Extra context <span>(optional)</span>
+            <textarea id="notes" rows="2" maxlength="1500" placeholder="Example: Reason, preferred dates, or availability (Tuesday after 2 PM)."></textarea>
+          </label>
+        </div>
+
+        <div id="opportunityFields" hidden>
+          <label>
+            LinkedIn opportunity post
+            <textarea id="opportunityPost" rows="7" maxlength="12000" placeholder="Paste the complete LinkedIn post here…"></textarea>
+          </label>
+
+          <label>
+            Message format
+            <select id="outreachFormat">
+              <option value="linkedin-message">LinkedIn direct message</option>
+              <option value="connection-note">LinkedIn connection note (max 300 characters)</option>
+              <option value="email">Email outreach</option>
+            </select>
+          </label>
+
+          <label>
+            Compensation preference
+            <select id="compensationPolicy">
+              <option value="if-requested">Mention only if the post asks for it</option>
+              <option value="never">Never mention it</option>
+              <option value="always">Always mention it</option>
+            </select>
+          </label>
+
+          <label>
+            Message-specific context <span>(optional)</span>
+            <textarea id="opportunityNotes" rows="2" maxlength="1500" placeholder="Example: Mention that I can join after 30 days, or ask whether remote work is possible."></textarea>
+          </label>
+
+          <p class="helper-note">Your saved career profile is used to personalize the message. Only claim experience and skills that are present in that profile.</p>
+        </div>
+
+        <div id="applicationFields" hidden>
+          <div class="button-row scan-row">
+            <label>
+              Question field
+              <select id="formField">
+                <option value="">Scan the page to find questions</option>
+              </select>
+            </label>
+            <button id="scanFields" class="secondary compact-button">Scan page</button>
+          </div>
+
+          <label>
+            Answer length
+            <select id="answerLength">
+              <option value="short">Short (1–2 sentences)</option>
+              <option value="medium" selected>Medium (3–5 sentences)</option>
+              <option value="detailed">Detailed (up to 2 short paragraphs)</option>
+            </select>
+          </label>
+
+          <label>
+            Instructions for this answer <span>(optional)</span>
+            <textarea id="answerNotes" rows="3" maxlength="2000" placeholder="Add facts or instructions specific to this question. Do not include passwords, OTPs, or payment data."></textarea>
+          </label>
+
+          <p class="helper-note">Detects standard visible text fields on the current website. It will not answer passwords, OTPs, CAPTCHAs, payment fields, protected demographic questions, or submit the form.</p>
+        </div>
 
         <button id="generate" class="primary">Generate follow-up</button>
 
@@ -58,6 +129,58 @@
       </section>
 
       <p id="message" role="status" aria-live="polite"></p>
+
+      <details id="careerProfile">
+        <summary>Career profile <span id="profileStatus">Not configured</span></summary>
+        <div class="settings-body">
+          <p class="helper-note">Saved locally in this Chrome profile. These details are sent to Gemini only when you generate an opportunity message.</p>
+          <label>
+            Name <span>(optional)</span>
+            <input id="profileName" type="text" maxlength="120" autocomplete="name" placeholder="Your name" />
+          </label>
+          <label>
+            Target roles / professional headline
+            <input id="targetRoles" type="text" maxlength="300" placeholder="Backend Engineer · Java · Spring Boot" />
+          </label>
+          <label>
+            Experience summary
+            <textarea id="experienceSummary" rows="4" maxlength="4000" placeholder="Years of experience, current/recent role, industries, and the kind of systems you have built."></textarea>
+          </label>
+          <label>
+            Skills
+            <textarea id="skills" rows="3" maxlength="2500" placeholder="Java, Spring Boot, microservices, AWS, PostgreSQL, Kafka…"></textarea>
+          </label>
+          <label>
+            Achievements / résumé highlights <span>(optional)</span>
+            <textarea id="achievements" rows="3" maxlength="4000" placeholder="Add measurable, truthful achievements that can be matched to opportunities."></textarea>
+          </label>
+          <label>
+            Location and work preferences <span>(optional)</span>
+            <input id="workPreferences" type="text" maxlength="500" placeholder="Bengaluru · Remote/Hybrid · Open to relocation" />
+          </label>
+          <label>
+            Availability / notice period <span>(optional)</span>
+            <input id="availability" type="text" maxlength="300" placeholder="Open to work · 30-day notice period" />
+          </label>
+          <label>
+            Salary / compensation expectation <span>(optional, sensitive)</span>
+            <input id="compensation" type="text" maxlength="300" placeholder="Example: ₹25–30 LPA total compensation" />
+          </label>
+          <label>
+            Résumé link <span>(optional)</span>
+            <input id="resumeUrl" type="url" maxlength="1000" placeholder="https://…" />
+          </label>
+          <label>
+            LinkedIn or portfolio link <span>(optional)</span>
+            <input id="portfolioUrl" type="url" maxlength="1000" placeholder="https://www.linkedin.com/in/…" />
+          </label>
+          <label>
+            Additional professional context <span>(optional)</span>
+            <textarea id="profileNotes" rows="3" maxlength="3000" placeholder="Certifications, preferred industries, work authorization, or other reusable facts."></textarea>
+          </label>
+          <button id="saveProfile" class="secondary full-width">Save career profile</button>
+        </div>
+      </details>
 
       <details id="settings">
         <summary>Settings</summary>

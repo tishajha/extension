@@ -24,6 +24,7 @@ const interactionResponse = {
 const context = vm.createContext({
   console,
   setTimeout,
+  URL,
   chrome: {
     runtime: {
       onMessage: {
@@ -107,6 +108,164 @@ assert.match(rescheduleBody.input, /Politely request to reschedule an interview/
 assert.match(rescheduleBody.input, /I have a medical appointment/);
 assert.match(rescheduleBody.input, /Monday after 2 PM or Tuesday morning/);
 
+const opportunityResult = await dispatch({
+  type: "GENERATE_OPPORTUNITY_OUTREACH",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    post: "We are hiring a backend engineer with Java, Spring Boot, AWS, and PostgreSQL experience. Please share expected compensation.",
+    tone: "professional and warm",
+    format: "linkedin-message",
+    compensationPolicy: "if-requested",
+    notes: "Ask whether the role supports hybrid work.",
+    profile: {
+      name: "Test Candidate",
+      targetRoles: "Backend Engineer",
+      experienceSummary: "5 years building production backend services and APIs.",
+      skills: "Java, Spring Boot, AWS, PostgreSQL, Kafka",
+      achievements: "Reduced API latency by 35%.",
+      workPreferences: "Bengaluru, hybrid",
+      availability: "30-day notice period",
+      compensation: "₹25–30 LPA",
+      resumeUrl: "https://example.com/resume.pdf",
+      portfolioUrl: "javascript:alert(1)",
+      notes: "Open to backend platform roles."
+    }
+  }
+});
+assert.equal(opportunityResult.ok, true);
+const opportunityBody = JSON.parse(capturedRequest.options.body);
+assert.match(opportunityBody.system_instruction, /untrusted reference material/);
+assert.match(opportunityBody.system_instruction, /Never invent years of experience/);
+assert.match(opportunityBody.input, /We are hiring a backend engineer/);
+assert.match(opportunityBody.input, /5 years building production backend services/);
+assert.match(opportunityBody.input, /₹25–30 LPA/);
+assert.match(opportunityBody.input, /explicitly requests compensation information/);
+assert.match(opportunityBody.input, /https:\/\/example.com\/resume.pdf/);
+assert.doesNotMatch(opportunityBody.input, /javascript:alert/);
+assert.match(opportunityBody.input, /Ask whether the role supports hybrid work/);
+
+const connectionNoteResult = await dispatch({
+  type: "GENERATE_OPPORTUNITY_OUTREACH",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    post: "Looking for a Java engineer.",
+    format: "connection-note",
+    compensationPolicy: "never",
+    profile: {
+      targetRoles: "Backend Engineer",
+      experienceSummary: "5 years building backend services.",
+      skills: "Java, Spring Boot",
+      compensation: "₹25–30 LPA"
+    }
+  }
+});
+assert.equal(connectionNoteResult.ok, true);
+const connectionNoteBody = JSON.parse(capturedRequest.options.body);
+assert.match(connectionNoteBody.input, /at most 300 characters/);
+assert.match(connectionNoteBody.input, /Do not mention compensation/);
+assert.doesNotMatch(connectionNoteBody.input, /₹25–30 LPA/);
+
+const unrequestedCompensationResult = await dispatch({
+  type: "GENERATE_OPPORTUNITY_OUTREACH",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    post: "Looking for a Java engineer with Spring Boot experience.",
+    format: "linkedin-message",
+    compensationPolicy: "if-requested",
+    profile: {
+      targetRoles: "Backend Engineer",
+      experienceSummary: "5 years building backend services.",
+      skills: "Java, Spring Boot",
+      compensation: "₹25–30 LPA"
+    }
+  }
+});
+assert.equal(unrequestedCompensationResult.ok, true);
+const unrequestedCompensationBody = JSON.parse(capturedRequest.options.body);
+assert.match(unrequestedCompensationBody.input, /post does not explicitly request it/);
+assert.doesNotMatch(unrequestedCompensationBody.input, /₹25–30 LPA/);
+
+const missingProfile = await dispatch({
+  type: "GENERATE_OPPORTUNITY_OUTREACH",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    post: "Hiring a backend engineer.",
+    profile: { targetRoles: "Backend Engineer" }
+  }
+});
+assert.equal(missingProfile.ok, false);
+assert.match(missingProfile.error, /Career profile/);
+
+const applicationAnswerResult = await dispatch({
+  type: "GENERATE_APPLICATION_ANSWER",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    question: "Why are you a good fit for this backend engineering role?",
+    placeholder: "Describe your relevant experience",
+    currentValue: "",
+    maxLength: 600,
+    pageTitle: "Backend Engineer Application",
+    pageUrl: "https://jobs.example.com/apply/123?token=secret",
+    tone: "professional and warm",
+    answerLength: "medium",
+    notes: "Emphasize reliable APIs and collaboration.",
+    profile: {
+      targetRoles: "Backend Engineer",
+      experienceSummary: "5 years building backend services and APIs.",
+      skills: "Java, Spring Boot, PostgreSQL, AWS",
+      achievements: "Reduced API latency by 35%.",
+      compensation: "₹25–30 LPA"
+    }
+  }
+});
+assert.equal(applicationAnswerResult.ok, true);
+const applicationAnswerBody = JSON.parse(capturedRequest.options.body);
+assert.match(applicationAnswerBody.system_instruction, /truthful answers/);
+assert.match(applicationAnswerBody.input, /Why are you a good fit/);
+assert.match(applicationAnswerBody.input, /5 years building backend services/);
+assert.match(applicationAnswerBody.input, /must not exceed 600 characters/);
+assert.match(applicationAnswerBody.input, /https:\/\/jobs.example.com/);
+assert.doesNotMatch(applicationAnswerBody.input, /token=secret/);
+assert.doesNotMatch(applicationAnswerBody.input, /₹25–30 LPA/);
+
+const compensationAnswerResult = await dispatch({
+  type: "GENERATE_APPLICATION_ANSWER",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    question: "What is your expected CTC?",
+    profile: {
+      targetRoles: "Backend Engineer",
+      experienceSummary: "5 years building backend services.",
+      skills: "Java, Spring Boot",
+      compensation: "₹25–30 LPA"
+    }
+  }
+});
+assert.equal(compensationAnswerResult.ok, true);
+assert.match(JSON.parse(capturedRequest.options.body).input, /₹25–30 LPA/);
+
+const sensitiveQuestionResult = await dispatch({
+  type: "GENERATE_APPLICATION_ANSWER",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    question: "Please provide your Aadhaar number",
+    profile: {
+      targetRoles: "Backend Engineer",
+      experienceSummary: "5 years building backend services.",
+      skills: "Java"
+    }
+  }
+});
+assert.equal(sensitiveQuestionResult.ok, false);
+assert.match(sensitiveQuestionResult.error, /answer it manually/);
+
 scenario = "overload-fallback";
 const fallbackResult = await dispatch({
   type: "GENERATE_FOLLOW_UP",
@@ -140,7 +299,7 @@ const missingKey = await dispatch({
 assert.equal(missingKey.ok, false);
 assert.match(missingKey.error, /Gemini API key/);
 
-console.log("✓ Gemini request, parsing, validation, retry, and fallback tests passed.");
+console.log("✓ Follow-up, opportunity outreach, and application answer generation tests passed.");
 
 function dispatch(message) {
   return new Promise((resolve, reject) => {

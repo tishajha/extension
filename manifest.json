@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Follow-Up Copilot",
-  "version": "0.5.2",
-  "description": "Draft contextual follow-up replies for Gmail and LinkedIn conversations.",
+  "version": "0.7.0",
+  "description": "Draft follow-ups, job outreach, and truthful application answers across standard websites.",
   "permissions": ["activeTab", "storage", "scripting"],
   "host_permissions": [
     "https://generativelanguage.googleapis.com/*",
