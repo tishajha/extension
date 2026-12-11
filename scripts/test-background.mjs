@@ -145,6 +145,29 @@ assert.match(opportunityBody.input, /https:\/\/example.com\/resume.pdf/);
 assert.doesNotMatch(opportunityBody.input, /javascript:alert/);
 assert.match(opportunityBody.input, /Ask whether the role supports hybrid work/);
 
+const emailOpportunityResult = await dispatch({
+  type: "GENERATE_OPPORTUNITY_OUTREACH",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    post: "We are hiring a Java backend engineer. Email applications to jobs@example.org.",
+    tone: "professional and warm",
+    format: "email",
+    compensationPolicy: "never",
+    profile: {
+      name: "Test Candidate",
+      targetRoles: "Backend Engineer",
+      experienceSummary: "5 years building backend services.",
+      skills: "Java, Spring Boot"
+    }
+  }
+});
+assert.equal(emailOpportunityResult.ok, true);
+const emailOpportunityBody = JSON.parse(capturedRequest.options.body);
+assert.match(emailOpportunityBody.input, /first line must be exactly 'Subject: <short subject>'/);
+assert.match(emailOpportunityBody.input, /complete email body/);
+assert.match(emailOpportunityBody.input, /Do not put recipient addresses in the body/);
+
 const connectionNoteResult = await dispatch({
   type: "GENERATE_OPPORTUNITY_OUTREACH",
   payload: {

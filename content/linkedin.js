@@ -1,10 +1,12 @@
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === "PING_FOLLOW_UP_COPILOT") {
+  if (message?.type === "PING_CAREER_RELAY") {
     sendResponse({ ok: true, platform: "LinkedIn" });
   } else if (message?.type === "GET_CONVERSATION") {
     sendResponse(readLinkedInConversation());
   } else if (message?.type === "INSERT_DRAFT") {
     sendResponse(insertLinkedInDraft(message.text));
+  } else if (message?.type === "GET_LINKEDIN_OPPORTUNITY") {
+    sendResponse(readLinkedInOpportunity());
   }
 });
 
@@ -56,6 +58,51 @@ function readLinkedInConversation() {
     extractionMethod,
     conversation: messages.join("\n\n---\n\n")
   };
+}
+
+function readLinkedInOpportunity() {
+  const selectedText = cleanText(window.getSelection()?.toString());
+  if (selectedText.length >= 40) {
+    return buildOpportunityResult(selectedText, "selected text");
+  }
+
+  const candidates = uniqueVisibleElements([
+    ...document.querySelectorAll("article"),
+    ...document.querySelectorAll(".feed-shared-update-v2"),
+    ...document.querySelectorAll(".jobs-description"),
+    ...document.querySelectorAll(".jobs-box__html-content"),
+    ...document.querySelectorAll(".job-details-jobs-unified-top-card__container--two-pane"),
+    ...document.querySelectorAll("main [data-urn*='activity']")
+  ]).filter((element) => cleanText(element.innerText).length >= 80);
+
+  const target = candidates
+    .map((element) => ({ element, score: opportunityVisibilityScore(element) }))
+    .sort((a, b) => b.score - a.score)[0]?.element;
+
+  if (!target) {
+    return {
+      ok: false,
+      error: "No visible LinkedIn post was detected. Select the post text and click Read current LinkedIn post again, or paste it manually."
+    };
+  }
+
+  return buildOpportunityResult(cleanText(target.innerText), "visible LinkedIn post");
+}
+
+function buildOpportunityResult(text, source) {
+  const post = String(text || "").slice(0, 12000).trim();
+  const emails = [...new Set(post.match(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi) || [])];
+  return { ok: Boolean(post), post, emails, source };
+}
+
+function opportunityVisibilityScore(element) {
+  const rect = element.getBoundingClientRect();
+  const viewportCenter = window.innerHeight / 2;
+  const elementCenter = rect.top + rect.height / 2;
+  const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+  const centerPenalty = Math.abs(elementCenter - viewportCenter);
+  const emailBonus = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(element.innerText) ? 1000 : 0;
+  return visibleHeight - centerPenalty * 0.25 + emailBonus;
 }
 
 function insertLinkedInDraft(text) {

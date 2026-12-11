@@ -7,6 +7,7 @@ const requiredFiles = [
   "popup.html",
   "popup.css",
   "popup.js",
+  "email-utils.js",
   "content/gmail.js",
   "content/linkedin.js",
   "content/generic-form.js"
@@ -18,7 +19,9 @@ for (const path of requiredFiles) {
 
 const manifest = JSON.parse(await readFile("manifest.json", "utf8"));
 if (manifest.manifest_version !== 3) throw new Error("Manifest must use version 3.");
-if (manifest.version !== "0.7.0") throw new Error("Expected extension version 0.7.0.");
+if (manifest.name !== "Career Relay") throw new Error("Extension name must be Career Relay.");
+if (manifest.action?.default_title !== "Career Relay") throw new Error("Extension action title must be Career Relay.");
+if (manifest.version !== "0.8.0") throw new Error("Expected extension version 0.8.0.");
 if (!manifest.permissions?.includes("scripting")) throw new Error("Missing scripting permission for on-demand injection.");
 if (!manifest.host_permissions?.includes("https://generativelanguage.googleapis.com/*")) throw new Error("Missing Gemini API host permission.");
 if (manifest.host_permissions?.some((host) => host.includes("openai.com"))) throw new Error("OpenAI host permission should be removed.");
@@ -27,18 +30,25 @@ if (!manifest.action?.default_popup) throw new Error("Missing popup.");
 if (manifest.content_scripts?.length !== 2) throw new Error("Expected Gmail and LinkedIn content scripts.");
 
 const popup = await readFile("popup.html", "utf8");
+if (!popup.includes("<title>Career Relay</title>") || !popup.includes("<h1>Career Relay")) {
+  throw new Error("Popup branding must use Career Relay.");
+}
 for (const id of [
   "workflow",
   "generate",
   "draft",
   "insert",
   "opportunityPost",
+  "readLinkedInPost",
   "applicationFields",
   "formField",
   "scanFields",
   "answerLength",
   "answerNotes",
   "outreachFormat",
+  "emailComposeFields",
+  "emailRecipient",
+  "emailSubject",
   "compensationPolicy",
   "careerProfile",
   "targetRoles",
@@ -67,6 +77,16 @@ if (!background.includes("GENERATE_OPPORTUNITY_OUTREACH")) {
 }
 if (!background.includes("GENERATE_APPLICATION_ANSWER")) {
   throw new Error("Background worker is missing application answer generation.");
+}
+
+const linkedIn = await readFile("content/linkedin.js", "utf8");
+if (!linkedIn.includes("GET_LINKEDIN_OPPORTUNITY")) {
+  throw new Error("LinkedIn content script is missing opportunity-post extraction.");
+}
+
+const popupScript = await readFile("popup.js", "utf8");
+if (!popupScript.includes("buildGmailComposeUrl") || !popupScript.includes("chrome.tabs.create")) {
+  throw new Error("Popup is missing the Gmail compose workflow.");
 }
 
 const genericForm = await readFile("content/generic-form.js", "utf8");

@@ -1,17 +1,17 @@
-# Follow-Up Copilot
+# Career Relay
 
 AI-assisted follow-up drafting for Gmail and LinkedIn, directly inside Chrome.
 
-Follow-Up Copilot reads the conversation currently open in your browser, combines it with your selected tone and goal, and uses Google Gemini to generate an editable reply. The extension can insert the draft into Gmail or LinkedIn, but it never sends a message automatically.
+Career Relay reads the conversation currently open in your browser, combines it with your selected tone and goal, and uses Google Gemini to generate an editable reply. The extension can insert the draft into Gmail or LinkedIn, but it never sends a message automatically.
 
-> **Current version:** `0.7.0`  
+> **Current version:** `0.8.0`
 > **Project status:** Functional personal-use MVP; open source and ready for local installation and contribution.
 
 ## Why I built it
 
 Professional follow-ups are often repetitive but still require context, tact, and the right tone. Generic templates can sound impersonal, while copying private conversations into a separate AI tool interrupts the workflow.
 
-Follow-Up Copilot keeps the user in control:
+Career Relay keeps the user in control:
 
 1. It reads only the conversation the user has opened.
 2. It drafts only after the user clicks **Generate follow-up**.
@@ -23,7 +23,8 @@ The result is a lightweight productivity tool for recruiter conversations, inter
 ## Features
 
 - **Gmail and LinkedIn support** — reads visible email threads and LinkedIn message conversations.
-- **Opportunity outreach workflow** — paste a LinkedIn hiring post and generate a tailored direct message, connection note, or outreach email without leaving the current tab.
+- **Opportunity outreach workflow** — read the visible LinkedIn hiring post or paste it manually, then generate a tailored direct message, connection note, or outreach email.
+- **Gmail compose handoff** — extracts a recruiter email address from the LinkedIn post, separates the generated subject and body, and opens a new Gmail compose screen with all three fields prefilled for review.
 - **Cross-site application answers** — scan standard visible text fields on Instahyre and other job/application websites, generate a truthful profile-based answer, and fill the selected field after review.
 - **Reusable career profile** — locally saves target roles, experience, skills, achievements, work preferences, availability, compensation expectations, résumé link, portfolio link, and reusable professional context.
 - **Context-aware drafting** — sends the visible conversation, selected tone, goal, and optional notes to Gemini.
@@ -69,7 +70,7 @@ Content script inserts it into the reply composer
 User decides whether to send
 ```
 
-The opportunity workflow skips conversation extraction: the user pastes a hiring post, and the background service worker matches it against a saved local career profile before generating outreach.
+The opportunity workflow can read a selected or visible LinkedIn post, or accept manually pasted text. The background service worker matches the post against a saved local career profile before generating outreach. For email output, the popup extracts an address from the post and opens Gmail's compose screen with the reviewed recipient, subject, and body. It never sends the email.
 
 The application workflow injects a generic form assistant into the current normal `http` or `https` page only after a user action. It detects standard visible text inputs, textareas, and editable text fields; the user selects one question, reviews the generated answer, and explicitly fills that field. It never submits the form.
 
@@ -80,12 +81,14 @@ The application workflow injects a generic form assistant into the current norma
 | `manifest.json` | Chrome Manifest V3 configuration, permissions, content scripts, and service worker registration |
 | `popup.html` / `popup.css` | Extension interface and styling |
 | `popup.js` | Popup state, settings, tab communication, draft generation, copying, and insertion |
+| `email-utils.js` | Email-address extraction, generated-email parsing, validation, and Gmail compose URL construction |
 | `background.js` | Gemini API requests, prompt construction, response parsing, retry logic, model fallback, and error handling |
 | `content/gmail.js` | Reads visible Gmail thread content and inserts drafts into Gmail replies |
 | `content/linkedin.js` | Reads visible LinkedIn messages and inserts drafts into the LinkedIn composer |
 | `content/generic-form.js` | Detects supported text-answer fields on the active website and fills only the field selected by the user |
 | `scripts/validate.mjs` | Static validation of the manifest and required extension files |
 | `scripts/test-background.mjs` | Automated tests for Gemini requests, parsing, validation, retries, fallback, and rescheduling prompts |
+| `scripts/test-email-utils.mjs` | Automated tests for recruiter-email extraction and Gmail compose prefill behavior |
 
 ## Technology stack
 
@@ -99,7 +102,7 @@ The application workflow injects a generic form assistant into the current norma
 
 ## Installation
 
-Follow-Up Copilot is currently distributed as an unpacked Chrome extension.
+Career Relay is currently distributed as an unpacked Chrome extension.
 
 ### Prerequisites
 
@@ -114,13 +117,13 @@ Follow-Up Copilot is currently distributed as an unpacked Chrome extension.
 3. Enable **Developer mode** in the top-right corner.
 4. Click **Load unpacked**.
 5. Select the repository directory containing `manifest.json`.
-6. Pin **Follow-Up Copilot** from Chrome’s Extensions menu.
+6. Pin **Career Relay** from Chrome’s Extensions menu.
 7. Reload any Gmail or LinkedIn tabs that were already open.
 
 ### Configure Gemini
 
 1. Create a Gemini API key in Google AI Studio.
-2. Open Follow-Up Copilot.
+2. Open Career Relay.
 3. Expand **Settings**.
 4. Paste the API key.
 5. Keep the default model or enter another supported Gemini model.
@@ -132,7 +135,7 @@ The default model is `gemini-3.5-flash-lite`. Model availability, naming, quotas
 ## Usage
 
 1. Open an email thread in Gmail or a conversation in LinkedIn Messages.
-2. Click the Follow-Up Copilot extension icon.
+2. Click the Career Relay extension icon.
 3. Select the desired tone.
 4. Select what the follow-up should achieve.
 5. Add optional context that is not already present in the conversation.
@@ -146,18 +149,21 @@ The default model is `gemini-3.5-flash-lite`. Model availability, naming, quotas
 1. Open the extension and select **Respond to a job opportunity**.
 2. Open **Career profile**, add your truthful reusable professional details, and click **Save career profile**.
 3. Paste the LinkedIn hiring or opportunity post into the extension.
-4. Choose a LinkedIn message, 300-character connection note, or outreach email.
+   - Alternatively, open the post on LinkedIn and click **Read current LinkedIn post**. If needed, select the post text first so the extension reads exactly that selection.
+4. Choose a LinkedIn message, 300-character connection note, or **Email outreach**.
 5. Choose when compensation expectations may be mentioned.
 6. Add any message-specific context.
 7. Click **Generate outreach message**.
-8. Review the result, then copy it or insert it into an open Gmail/LinkedIn composer.
+8. Review the result.
+   - For LinkedIn output, copy it or insert it into an open LinkedIn composer.
+   - For email output, review/edit the detected recipient, subject, and body, then click **Open in Gmail**. Gmail opens in a new tab with the fields prefilled; send it manually.
 
 The model is instructed to select only the strongest verified matches and to omit unsupported requirements rather than inventing experience. A résumé is represented by a saved link and résumé highlights, not by storing a binary document in the extension.
 
 ### Answering questions on Instahyre and other websites
 
 1. Open the application, profile, or questionnaire page containing a visible text-answer field.
-2. Open Follow-Up Copilot and select **Answer a form or application question**.
+2. Open Career Relay and select **Answer a form or application question**.
 3. Click **Scan page**.
 4. Select the detected question field.
 5. Choose an answer length and optionally add facts specific to that question.
@@ -192,7 +198,7 @@ Privacy is a core design constraint of the MVP.
 - A selected form question and relevant career-profile fields are sent to Gemini only when **Generate answer** is clicked.
 - This repository does not include a custom analytics or data-collection server.
 - Gemini requests set `store: false`; data handling is still subject to Google’s API terms and policies.
-- The extension does not automatically send emails or LinkedIn messages.
+- The extension does not automatically send emails or LinkedIn messages. Opening Gmail compose always leaves the final review and Send action to the user.
 - Content scripts are restricted to Gmail and LinkedIn through manifest host permissions.
 - Conversation text is treated as untrusted input to reduce prompt-injection risk.
 - Conversation and note lengths are limited before generation to control request size.
@@ -231,6 +237,7 @@ From the repository root, run:
 ```bash
 node scripts/validate.mjs
 node scripts/test-background.mjs
+node scripts/test-email-utils.mjs
 ```
 
 You can also perform syntax checks with:
@@ -257,9 +264,11 @@ Before submitting a change:
 8. Test interview rescheduling with and without alternate availability.
 9. Save a non-sensitive test career profile and generate all three opportunity-message formats.
 10. Verify compensation behavior for never, always, and only-if-requested settings.
-11. Confirm error messages for unsupported pages, missing conversations, empty posts, and incomplete profiles.
-12. Test the application workflow on a non-sensitive local/test form, including scan, generation, character-limit handling, and field insertion.
-13. Confirm that credential, OTP, CAPTCHA, payment, identity, demographic, consent, and signature fields are excluded or refused.
+11. Test reading a visible and selected LinkedIn post containing a test email address.
+12. Generate email outreach and verify that Gmail opens with the correct recipient, subject, and body without sending it.
+13. Confirm error messages for unsupported pages, missing conversations, empty posts, missing/invalid recipients, and incomplete profiles.
+14. Test the application workflow on a non-sensitive local/test form, including scan, generation, character-limit handling, and field insertion.
+15. Confirm that credential, OTP, CAPTCHA, payment, identity, demographic, consent, and signature fields are excluded or refused.
 
 ## Known limitations
 
@@ -308,7 +317,7 @@ Use this project to assist with messages you are authorized to access and send. 
 
 ## Resume-ready project summary
 
-**Follow-Up Copilot — AI-powered Chrome extension for contextual professional messaging**
+**Career Relay — AI-powered Chrome extension for contextual professional messaging**
 
 - Built a Manifest V3 Chrome extension that extracts visible Gmail and LinkedIn conversations and generates context-aware follow-up drafts through the Google Gemini API.
 - Designed a human-in-the-loop workflow with selectable tone and intent, editable output, one-click composer insertion, and explicit prevention of automatic message sending.

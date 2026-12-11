@@ -87,6 +87,7 @@ button:disabled { cursor: wait; opacity: .65; }
 .scan-row { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .scan-row label { margin-bottom: 0; }
 .compact-button { margin-bottom: 12px; white-space: nowrap; }
+.post-reader-button { margin-bottom: 12px; }
 
 #draftSection {
   margin-top: 14px;

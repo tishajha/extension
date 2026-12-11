@@ -321,7 +321,7 @@ function buildOpportunityPrompt({ post, tone, format, compensationPolicy, notes,
   };
   const formatInstruction = {
     "connection-note": "Write a LinkedIn connection note of at most 300 characters. Be specific and do not add a sign-off if it wastes space.",
-    email: "Write a concise outreach email. Include a short subject line on the first line prefixed with 'Subject:', followed by the email body.",
+    email: "Write a concise outreach email. The first line must be exactly 'Subject: <short subject>'. Put a blank line after it, then write the complete email body with an appropriate greeting, verified fit, clear next step, and sign-off. Do not put recipient addresses in the body.",
     "linkedin-message": "Write a concise LinkedIn direct message, normally 60–130 words."
   }[format] || "Write a concise LinkedIn direct message, normally 60–130 words.";
   const compensationInstruction = {

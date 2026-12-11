@@ -1,5 +1,5 @@
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === "PING_FOLLOW_UP_COPILOT") {
+  if (message?.type === "PING_CAREER_RELAY") {
     sendResponse({ ok: true, platform: "Gmail" });
   } else if (message?.type === "GET_CONVERSATION") {
     sendResponse(readGmailConversation());

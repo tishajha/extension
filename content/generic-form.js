@@ -1,8 +1,8 @@
 (() => {
-  if (globalThis.__followUpCopilotFormAssistantLoaded) return;
-  globalThis.__followUpCopilotFormAssistantLoaded = true;
+  if (globalThis.__careerRelayFormAssistantLoaded) return;
+  globalThis.__careerRelayFormAssistantLoaded = true;
 
-  const FIELD_ATTRIBUTE = "data-follow-up-copilot-field-id";
+  const FIELD_ATTRIBUTE = "data-career-relay-field-id";
   const UNSAFE_PATTERN = /\b(password|passcode|otp|one[- ]?time|verification code|captcha|security code|cvv|cvc|credit card|debit card|card number|bank account|routing number|upi pin|pin number|social security|ssn|aadhaar|passport number)\b/i;
   let fieldCounter = 0;
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Follow-Up Copilot",
-  "version": "0.7.0",
+  "name": "Career Relay",
+  "version": "0.8.0",
   "description": "Draft follow-ups, job outreach, and truthful application answers across standard websites.",
   "permissions": ["activeTab", "storage", "scripting"],
   "host_permissions": [
@@ -13,7 +13,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Follow-Up Copilot",
+    "default_title": "Career Relay",
     "default_popup": "popup.html"
   },
   "content_scripts": [

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Follow-Up Copilot</title>
+    <title>Career Relay</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
@@ -11,7 +11,7 @@
       <header>
         <div class="brand-mark">↗</div>
         <div>
-          <h1>Follow-Up Copilot <small id="version"></small></h1>
+          <h1>Career Relay <small id="version"></small></h1>
           <p id="pageStatus">Checking this conversation…</p>
         </div>
       </header>
@@ -55,6 +55,8 @@
         </div>
 
         <div id="opportunityFields" hidden>
+          <button id="readLinkedInPost" class="secondary full-width post-reader-button">Read current LinkedIn post</button>
+
           <label>
             LinkedIn opportunity post
             <textarea id="opportunityPost" rows="7" maxlength="12000" placeholder="Paste the complete LinkedIn post here…"></textarea>
@@ -117,8 +119,18 @@
         <button id="generate" class="primary">Generate follow-up</button>
 
         <div id="draftSection" hidden>
+          <div id="emailComposeFields" hidden>
+            <label>
+              Recipient
+              <input id="emailRecipient" type="email" autocomplete="email" placeholder="recruiter@example.com" />
+            </label>
+            <label>
+              Subject
+              <input id="emailSubject" type="text" maxlength="180" placeholder="Application for…" />
+            </label>
+          </div>
           <label>
-            Draft
+            <span id="draftLabel">Draft</span>
             <textarea id="draft" rows="8" spellcheck="true"></textarea>
           </label>
           <div class="button-row">
@@ -203,6 +215,7 @@
         </div>
       </details>
     </main>
+    <script src="email-utils.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

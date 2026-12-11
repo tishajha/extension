@@ -10,6 +10,7 @@ const elements = {
   applicationFields: document.querySelector("#applicationFields"),
   goal: document.querySelector("#goal"),
   notes: document.querySelector("#notes"),
+  readLinkedInPost: document.querySelector("#readLinkedInPost"),
   opportunityPost: document.querySelector("#opportunityPost"),
   outreachFormat: document.querySelector("#outreachFormat"),
   compensationPolicy: document.querySelector("#compensationPolicy"),
@@ -20,6 +21,10 @@ const elements = {
   answerNotes: document.querySelector("#answerNotes"),
   generate: document.querySelector("#generate"),
   draftSection: document.querySelector("#draftSection"),
+  emailComposeFields: document.querySelector("#emailComposeFields"),
+  emailRecipient: document.querySelector("#emailRecipient"),
+  emailSubject: document.querySelector("#emailSubject"),
+  draftLabel: document.querySelector("#draftLabel"),
   draft: document.querySelector("#draft"),
   insert: document.querySelector("#insert"),
   copy: document.querySelector("#copy"),
@@ -51,6 +56,12 @@ let detectedFormFields = [];
 
 document.addEventListener("DOMContentLoaded", initialize);
 elements.workflow.addEventListener("change", updateWorkflow);
+elements.outreachFormat.addEventListener("change", () => {
+  elements.draftSection.hidden = true;
+  updateOpportunityFormat();
+  showMessage("Generate a new draft for the selected message format.");
+});
+elements.readLinkedInPost.addEventListener("click", readCurrentLinkedInPost);
 elements.scanFields.addEventListener("click", scanFormFields);
 elements.generate.addEventListener("click", generateDraft);
 elements.insert.addEventListener("click", insertDraft);
@@ -114,7 +125,50 @@ function updateWorkflow() {
         ? formatPageStatus(pageContext)
         : "Open a Gmail or LinkedIn conversation";
   elements.draftSection.hidden = true;
+  updateOpportunityFormat();
   showMessage("");
+}
+
+function updateOpportunityFormat() {
+  const isEmail = isOpportunityEmail();
+  elements.emailComposeFields.hidden = !isEmail;
+  elements.draftLabel.textContent = isEmail ? "Email body" : "Draft";
+  if (elements.workflow.value === "opportunity") {
+    elements.insert.textContent = isEmail ? "Open in Gmail" : "Insert into message";
+  }
+}
+
+function isOpportunityEmail() {
+  return elements.workflow.value === "opportunity" && elements.outreachFormat.value === "email";
+}
+
+async function readCurrentLinkedInPost() {
+  setBusy(elements.readLinkedInPost, true, "Reading…");
+  showMessage("Reading the visible LinkedIn post…");
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    activeTabId = tab?.id;
+    if (!tab?.url?.startsWith("https://www.linkedin.com/")) {
+      throw new Error("Open the LinkedIn post first, then click Read current LinkedIn post.");
+    }
+    await ensureContentScript(tab);
+    const result = await sendToActiveTab({ type: "GET_LINKEDIN_OPPORTUNITY" });
+    if (!result?.ok || !result.post) throw new Error(result?.error || "No LinkedIn post was detected.");
+
+    elements.opportunityPost.value = result.post;
+    const detectedEmail = result.emails?.[0] || CareerRelayEmailUtils.extractEmailAddresses(result.post)[0];
+    if (detectedEmail) elements.emailRecipient.value = detectedEmail;
+    showMessage(
+      detectedEmail
+        ? `Post captured from ${result.source}. Recipient detected: ${detectedEmail}`
+        : `Post captured from ${result.source}. No email address was found; enter the recipient manually for email outreach.`,
+      detectedEmail ? "success" : ""
+    );
+  } catch (error) {
+    showMessage(normalizeTabError(error), "error");
+  } finally {
+    setBusy(elements.readLinkedInPost, false, "Read current LinkedIn post");
+  }
 }
 
 async function generateDraft() {
@@ -258,6 +312,10 @@ async function generateOpportunityDraft() {
   showMessage("Matching the opportunity with your saved career profile…");
 
   try {
+    const detectedEmail = CareerRelayEmailUtils.extractEmailAddresses(post)[0];
+    if (detectedEmail && !elements.emailRecipient.value.trim()) {
+      elements.emailRecipient.value = detectedEmail;
+    }
     const settings = await chrome.storage.local.get(["geminiApiKey", "geminiModel", PROFILE_STORAGE_KEY]);
     const profile = settings[PROFILE_STORAGE_KEY];
     if (!hasRequiredCareerProfile(profile)) {
@@ -288,10 +346,27 @@ async function generateOpportunityDraft() {
 
 function showGeneratedDraft(result) {
   if (!result?.ok) throw new Error(result?.error || "Could not generate a draft.");
-  elements.draft.value = result.draft;
+  if (isOpportunityEmail()) {
+    const parsed = CareerRelayEmailUtils.parseGeneratedEmail(result.draft, buildFallbackEmailSubject());
+    elements.emailSubject.value = parsed.subject;
+    elements.draft.value = parsed.body;
+    const detectedEmail = CareerRelayEmailUtils.extractEmailAddresses(elements.opportunityPost.value)[0];
+    if (detectedEmail && !elements.emailRecipient.value.trim()) elements.emailRecipient.value = detectedEmail;
+  } else {
+    elements.draft.value = result.draft;
+  }
   elements.draftSection.hidden = false;
+  updateOpportunityFormat();
   const modelNote = result.model ? ` Generated with ${result.model}.` : "";
-  showMessage(`Draft ready.${modelNote} Review it before inserting or sending.`, "success");
+  const actionNote = isOpportunityEmail()
+    ? " Review the recipient, subject, and body, then open it in Gmail."
+    : " Review it before inserting or sending.";
+  showMessage(`Draft ready.${modelNote}${actionNote}`, "success");
+}
+
+function buildFallbackEmailSubject() {
+  const roles = elements.targetRoles.value.trim().split(/[,·|]/)[0]?.trim();
+  return roles ? `Interest in ${roles} opportunity` : "Interest in the job opportunity";
 }
 
 async function insertDraft() {
@@ -299,6 +374,16 @@ async function insertDraft() {
   if (!text) return;
 
   try {
+    if (isOpportunityEmail()) {
+      const url = CareerRelayEmailUtils.buildGmailComposeUrl({
+        to: elements.emailRecipient.value,
+        subject: elements.emailSubject.value,
+        body: text
+      });
+      await chrome.tabs.create({ url });
+      showMessage("Gmail compose opened with the recipient, subject, and email body. Review it before sending.", "success");
+      return;
+    }
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     activeTabId = tab?.id;
     if (elements.workflow.value === "application") {
@@ -448,7 +533,7 @@ async function ensureContentScript(tab) {
   }
 
   try {
-    const response = await chrome.tabs.sendMessage(tab.id, { type: "PING_FOLLOW_UP_COPILOT" });
+    const response = await chrome.tabs.sendMessage(tab.id, { type: "PING_CAREER_RELAY" });
     if (response?.ok) return;
   } catch (_error) {
     // The tab was open before installation/update. Inject the current reader now.
