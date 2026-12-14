@@ -20,13 +20,15 @@ for (const path of requiredFiles) {
 const manifest = JSON.parse(await readFile("manifest.json", "utf8"));
 if (manifest.manifest_version !== 3) throw new Error("Manifest must use version 3.");
 if (manifest.name !== "Career Relay") throw new Error("Extension name must be Career Relay.");
-if (manifest.action?.default_title !== "Career Relay") throw new Error("Extension action title must be Career Relay.");
-if (manifest.version !== "0.8.0") throw new Error("Expected extension version 0.8.0.");
+if (manifest.action?.default_title !== "Open Career Relay") throw new Error("Extension action title must be Open Career Relay.");
+if (manifest.version !== "0.9.0") throw new Error("Expected extension version 0.9.0.");
 if (!manifest.permissions?.includes("scripting")) throw new Error("Missing scripting permission for on-demand injection.");
+if (!manifest.permissions?.includes("sidePanel")) throw new Error("Missing sidePanel permission.");
 if (!manifest.host_permissions?.includes("https://generativelanguage.googleapis.com/*")) throw new Error("Missing Gemini API host permission.");
 if (manifest.host_permissions?.some((host) => host.includes("openai.com"))) throw new Error("OpenAI host permission should be removed.");
 if (!manifest.background?.service_worker) throw new Error("Missing service worker.");
-if (!manifest.action?.default_popup) throw new Error("Missing popup.");
+if (manifest.action?.default_popup) throw new Error("The action must open the side panel, not a transient popup.");
+if (manifest.side_panel?.default_path !== "popup.html") throw new Error("Missing Career Relay side panel page.");
 if (manifest.content_scripts?.length !== 2) throw new Error("Expected Gmail and LinkedIn content scripts.");
 
 const popup = await readFile("popup.html", "utf8");
@@ -78,6 +80,9 @@ if (!background.includes("GENERATE_OPPORTUNITY_OUTREACH")) {
 if (!background.includes("GENERATE_APPLICATION_ANSWER")) {
   throw new Error("Background worker is missing application answer generation.");
 }
+if (!background.includes("openPanelOnActionClick")) {
+  throw new Error("Background worker is missing side-panel action behavior.");
+}
 
 const linkedIn = await readFile("content/linkedin.js", "utf8");
 if (!linkedIn.includes("GET_LINKEDIN_OPPORTUNITY")) {
@@ -92,6 +97,13 @@ if (!popupScript.includes("buildGmailComposeUrl") || !popupScript.includes("chro
 const genericForm = await readFile("content/generic-form.js", "utf8");
 for (const messageType of ["GET_FORM_FIELDS", "FILL_FORM_FIELD", "PING_FORM_ASSISTANT"]) {
   if (!genericForm.includes(messageType)) throw new Error(`Generic form assistant is missing ${messageType}.`);
+}
+for (const capability of ["shadowRoot", "MutationObserver", "FORM_FIELDS_CHANGED", "contentDocument"]) {
+  if (!genericForm.includes(capability)) throw new Error(`Generic form assistant is missing ${capability} support.`);
+}
+
+if (!popupScript.includes("chrome.storage.session") || !popupScript.includes("PANEL_STATE_PREFIX")) {
+  throw new Error("Side-panel application state persistence is missing.");
 }
 
 console.log("✓ Manifest and required extension files are valid.");

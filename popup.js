@@ -1,4 +1,5 @@
 const PROFILE_STORAGE_KEY = "careerProfile";
+const PANEL_STATE_PREFIX = "careerRelayPanelState:";
 
 const elements = {
   pageStatus: document.querySelector("#pageStatus"),
@@ -53,9 +54,10 @@ const elements = {
 let activeTabId;
 let pageContext;
 let detectedFormFields = [];
+let saveStateTimer;
 
 document.addEventListener("DOMContentLoaded", initialize);
-elements.workflow.addEventListener("change", updateWorkflow);
+elements.workflow.addEventListener("change", () => updateWorkflow());
 elements.outreachFormat.addEventListener("change", () => {
   elements.draftSection.hidden = true;
   updateOpportunityFormat();
@@ -69,6 +71,15 @@ elements.copy.addEventListener("click", copyDraft);
 elements.saveProfile.addEventListener("click", saveCareerProfile);
 elements.saveSettings.addEventListener("click", saveSettings);
 elements.testConnection.addEventListener("click", testConnection);
+document.querySelector("#composer").addEventListener("input", schedulePanelStateSave);
+document.querySelector("#composer").addEventListener("change", schedulePanelStateSave);
+window.addEventListener("pagehide", () => savePanelState());
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message?.type === "FORM_FIELDS_CHANGED" && elements.workflow.value === "application") {
+    if (!sender?.tab?.id || sender.tab.id === activeTabId) scanFormFields({ quiet: true });
+  }
+});
 
 window.addEventListener("unhandledrejection", (event) => {
   showMessage(event.reason?.message || "An unexpected extension error occurred.", "error");
@@ -81,10 +92,11 @@ async function initialize() {
   elements.model.value = settings.geminiModel || "gemini-3.5-flash-lite";
   populateCareerProfile(settings[PROFILE_STORAGE_KEY] || {});
   updateProfileStatus(settings[PROFILE_STORAGE_KEY]);
-  updateWorkflow();
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   activeTabId = tab?.id;
+  const restored = await restorePanelState();
+  if (!restored) updateWorkflow({ resetDraft: false });
 
   try {
     await ensureContentScript(tab);
@@ -101,7 +113,7 @@ async function initialize() {
   }
 }
 
-function updateWorkflow() {
+function updateWorkflow({ resetDraft = true } = {}) {
   const isOpportunity = elements.workflow.value === "opportunity";
   const isApplication = elements.workflow.value === "application";
   elements.followUpFields.hidden = isOpportunity || isApplication;
@@ -124,9 +136,13 @@ function updateWorkflow() {
       : pageContext?.conversation
         ? formatPageStatus(pageContext)
         : "Open a Gmail or LinkedIn conversation";
-  elements.draftSection.hidden = true;
+  if (resetDraft) elements.draftSection.hidden = true;
   updateOpportunityFormat();
-  showMessage("");
+  if (resetDraft) showMessage("");
+  schedulePanelStateSave();
+  if (isApplication && activeTabId && !detectedFormFields.length) {
+    scanFormFields({ quiet: true });
+  }
 }
 
 function updateOpportunityFormat() {
@@ -183,34 +199,38 @@ async function generateDraft() {
   await generateFollowUpDraft();
 }
 
-async function scanFormFields() {
+async function scanFormFields({ quiet = false } = {}) {
   setBusy(elements.scanFields, true, "Scanning…");
-  showMessage("Scanning visible answer fields on this page…");
+  if (!quiet) showMessage("Scanning visible answer fields on this page…");
   try {
+    const previouslySelectedField = elements.formField.value;
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     activeTabId = tab?.id;
     await ensureGenericFormScript(tab);
     const result = await sendToActiveTab({ type: "GET_FORM_FIELDS" });
     if (!result?.ok) throw new Error(result?.error || "Could not scan this page.");
     detectedFormFields = result.fields || [];
-    renderFormFields(detectedFormFields);
+    renderFormFields(detectedFormFields, previouslySelectedField);
     elements.pageStatus.textContent = `${result.pageTitle || "Current page"} · ${detectedFormFields.length} answer fields found`;
-    showMessage(
-      detectedFormFields.length
-        ? "Select a question, then generate an answer."
-        : "No supported visible text-answer fields were found on this page.",
-      detectedFormFields.length ? "success" : "error"
-    );
+    if (!quiet || detectedFormFields.length) {
+      showMessage(
+        detectedFormFields.length
+          ? "Select a question, then generate an answer."
+          : "No supported visible text-answer fields were found on this page.",
+        detectedFormFields.length ? "success" : "error"
+      );
+    }
+    await savePanelState();
   } catch (error) {
     detectedFormFields = [];
     renderFormFields([]);
     showMessage(normalizeTabError(error), "error");
   } finally {
-    setBusy(elements.scanFields, false, "Scan page");
+    setBusy(elements.scanFields, false, "Refresh fields");
   }
 }
 
-function renderFormFields(fields) {
+function renderFormFields(fields, preferredFieldId = "") {
   elements.formField.replaceChildren();
   const placeholder = document.createElement("option");
   placeholder.value = "";
@@ -222,6 +242,71 @@ function renderFormFields(fields) {
     option.textContent = `${index + 1}. ${field.question || field.placeholder || "Text field"}`.slice(0, 180);
     elements.formField.appendChild(option);
   });
+  if (preferredFieldId && fields.some((field) => field.id === preferredFieldId)) {
+    elements.formField.value = preferredFieldId;
+  }
+}
+
+function schedulePanelStateSave() {
+  clearTimeout(saveStateTimer);
+  saveStateTimer = setTimeout(() => savePanelState(), 150);
+}
+
+async function savePanelState() {
+  if (!activeTabId || !chrome.storage.session) return;
+  clearTimeout(saveStateTimer);
+  const state = {
+    workflow: elements.workflow.value,
+    tone: elements.tone.value,
+    goal: elements.goal.value,
+    notes: elements.notes.value,
+    opportunityPost: elements.opportunityPost.value,
+    outreachFormat: elements.outreachFormat.value,
+    compensationPolicy: elements.compensationPolicy.value,
+    opportunityNotes: elements.opportunityNotes.value,
+    detectedFormFields,
+    selectedFormField: elements.formField.value,
+    answerLength: elements.answerLength.value,
+    answerNotes: elements.answerNotes.value,
+    draft: elements.draft.value,
+    draftVisible: !elements.draftSection.hidden,
+    emailRecipient: elements.emailRecipient.value,
+    emailSubject: elements.emailSubject.value
+  };
+  await chrome.storage.session.set({ [`${PANEL_STATE_PREFIX}${activeTabId}`]: state });
+}
+
+async function restorePanelState() {
+  if (!activeTabId || !chrome.storage.session) return false;
+  const key = `${PANEL_STATE_PREFIX}${activeTabId}`;
+  const stored = await chrome.storage.session.get(key);
+  const state = stored[key];
+  if (!state) return false;
+
+  setElementValue(elements.workflow, state.workflow);
+  setElementValue(elements.tone, state.tone);
+  setElementValue(elements.goal, state.goal);
+  setElementValue(elements.notes, state.notes);
+  setElementValue(elements.opportunityPost, state.opportunityPost);
+  setElementValue(elements.outreachFormat, state.outreachFormat);
+  setElementValue(elements.compensationPolicy, state.compensationPolicy);
+  setElementValue(elements.opportunityNotes, state.opportunityNotes);
+  setElementValue(elements.answerLength, state.answerLength);
+  setElementValue(elements.answerNotes, state.answerNotes);
+  setElementValue(elements.draft, state.draft);
+  setElementValue(elements.emailRecipient, state.emailRecipient);
+  setElementValue(elements.emailSubject, state.emailSubject);
+
+  detectedFormFields = Array.isArray(state.detectedFormFields) ? state.detectedFormFields : [];
+  renderFormFields(detectedFormFields);
+  setElementValue(elements.formField, state.selectedFormField);
+  updateWorkflow({ resetDraft: false });
+  elements.draftSection.hidden = !state.draftVisible;
+  return true;
+}
+
+function setElementValue(element, value) {
+  if (value !== undefined && value !== null) element.value = value;
 }
 
 async function generateApplicationAnswer() {
@@ -362,6 +447,7 @@ function showGeneratedDraft(result) {
     ? " Review the recipient, subject, and body, then open it in Gmail."
     : " Review it before inserting or sending.";
   showMessage(`Draft ready.${modelNote}${actionNote}`, "success");
+  savePanelState();
 }
 
 function buildFallbackEmailSubject() {
@@ -398,6 +484,7 @@ async function insertDraft() {
           : "Filled the selected field. Review it before submitting the form.",
         "success"
       );
+      await savePanelState();
       return;
     }
     await ensureContentScript(tab);

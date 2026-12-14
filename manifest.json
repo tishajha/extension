@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
+  "minimum_chrome_version": "116",
   "name": "Career Relay",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Draft follow-ups, job outreach, and truthful application answers across standard websites.",
-  "permissions": ["activeTab", "storage", "scripting"],
+  "permissions": ["activeTab", "storage", "scripting", "sidePanel"],
   "host_permissions": [
     "https://generativelanguage.googleapis.com/*",
     "https://mail.google.com/*",
@@ -13,8 +14,10 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Career Relay",
-    "default_popup": "popup.html"
+    "default_title": "Open Career Relay"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
   },
   "content_scripts": [
     {

@@ -3,6 +3,19 @@ const GEMINI_API_REVISION = "2026-05-20";
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash"];
 
+configureSidePanel();
+chrome.runtime.onInstalled?.addListener(configureSidePanel);
+chrome.runtime.onStartup?.addListener(configureSidePanel);
+
+async function configureSidePanel() {
+  try {
+    if (!chrome.sidePanel?.setPanelBehavior) return;
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  } catch (error) {
+    console.error("Could not configure the Career Relay side panel.", error);
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "TEST_GEMINI_CONNECTION") {
     testGeminiConnection(message.payload)

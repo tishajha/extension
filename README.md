@@ -4,8 +4,10 @@ AI-assisted follow-up drafting for Gmail and LinkedIn, directly inside Chrome.
 
 Career Relay reads the conversation currently open in your browser, combines it with your selected tone and goal, and uses Google Gemini to generate an editable reply. The extension can insert the draft into Gmail or LinkedIn, but it never sends a message automatically.
 
-> **Current version:** `0.8.0`
+> **Current version:** `0.9.0`
 > **Project status:** Functional personal-use MVP; open source and ready for local installation and contribution.
+
+For a detailed owner-facing record of everything added from the initial development stages through v0.9.0, see [`VERSION_HISTORY.md`](VERSION_HISTORY.md).
 
 ## Why I built it
 
@@ -26,6 +28,8 @@ The result is a lightweight productivity tool for recruiter conversations, inter
 - **Opportunity outreach workflow** — read the visible LinkedIn hiring post or paste it manually, then generate a tailored direct message, connection note, or outreach email.
 - **Gmail compose handoff** — extracts a recruiter email address from the LinkedIn post, separates the generated subject and body, and opens a new Gmail compose screen with all three fields prefilled for review.
 - **Cross-site application answers** — scan standard visible text fields on Instahyre and other job/application websites, generate a truthful profile-based answer, and fill the selected field after review.
+- **Persistent side panel** — clicking Career Relay opens a browser side panel that stays visible while you interact with an application form, so notes, selected questions, and drafts are not lost when you click back into the page.
+- **Deeper dynamic-form detection** — scans top-level fields, open shadow DOM, and accessible same-origin frames; rescans when multi-step forms add new content and preserves the selected question when possible.
 - **Reusable career profile** — locally saves target roles, experience, skills, achievements, work preferences, availability, compensation expectations, résumé link, portfolio link, and reusable professional context.
 - **Context-aware drafting** — sends the visible conversation, selected tone, goal, and optional notes to Gemini.
 - **Multiple tones** — professional and warm, friendly and casual, concise and direct, or polite and persuasive.
@@ -79,8 +83,8 @@ The application workflow injects a generic form assistant into the current norma
 | Component | Responsibility |
 | --- | --- |
 | `manifest.json` | Chrome Manifest V3 configuration, permissions, content scripts, and service worker registration |
-| `popup.html` / `popup.css` | Extension interface and styling |
-| `popup.js` | Popup state, settings, tab communication, draft generation, copying, and insertion |
+| `popup.html` / `popup.css` | Persistent Chrome side-panel interface and styling |
+| `popup.js` | Side-panel state, per-tab session persistence, settings, tab communication, draft generation, copying, and insertion |
 | `email-utils.js` | Email-address extraction, generated-email parsing, validation, and Gmail compose URL construction |
 | `background.js` | Gemini API requests, prompt construction, response parsing, retry logic, model fallback, and error handling |
 | `content/gmail.js` | Reads visible Gmail thread content and inserts drafts into Gmail replies |
@@ -95,7 +99,7 @@ The application workflow injects a generic form assistant into the current norma
 - JavaScript (ES2020+)
 - HTML5 and CSS3
 - Chrome Extensions Manifest V3
-- Chrome APIs: `activeTab`, `storage`, `scripting`, runtime messaging, and content scripts
+- Chrome APIs: `activeTab`, `storage`, `scripting`, `sidePanel`, runtime messaging, and content scripts
 - Google Gemini Interactions API
 - Node.js built-in test utilities for local validation
 - No runtime frameworks or third-party package dependencies
@@ -119,6 +123,8 @@ Career Relay is currently distributed as an unpacked Chrome extension.
 5. Select the repository directory containing `manifest.json`.
 6. Pin **Career Relay** from Chrome’s Extensions menu.
 7. Reload any Gmail or LinkedIn tabs that were already open.
+
+Career Relay requires Chrome 116 or newer because it uses the Side Panel API. Clicking the toolbar icon opens the extension beside the active website instead of showing a temporary popup.
 
 ### Configure Gemini
 
@@ -164,13 +170,15 @@ The model is instructed to select only the strongest verified matches and to omi
 
 1. Open the application, profile, or questionnaire page containing a visible text-answer field.
 2. Open Career Relay and select **Answer a form or application question**.
-3. Click **Scan page**.
+3. The side panel scans automatically. Click **Refresh fields** after opening a new form step or when the site loads additional questions.
 4. Select the detected question field.
 5. Choose an answer length and optionally add facts specific to that question.
 6. Click **Generate answer**.
 7. Review and edit the proposed answer.
 8. Click **Fill selected field**.
 9. Review the field on the website and submit the form yourself.
+
+The panel saves temporary workflow state per tab in `chrome.storage.session`, including the selected workflow, detected questions, answer notes, selected field, and current draft. This state is session-only rather than permanent profile storage.
 
 This workflow works with many standard web forms without a hard-coded website list. It cannot guarantee compatibility with every site. Browser-internal pages, protected browser stores, cross-origin embedded forms, closed shadow DOM, canvas-based interfaces, and websites that block script injection may be inaccessible.
 
@@ -220,6 +228,7 @@ Never commit an API key to this repository.
 | `activeTab` | Interacts with the Gmail or LinkedIn tab selected by the user |
 | `storage` | Stores local extension settings such as the Gemini API key and model |
 | `scripting` | Injects the appropriate content script when a supported tab was open before installation or update |
+| `sidePanel` | Keeps Career Relay open beside the form while the user reviews questions and fills fields |
 | `mail.google.com` | Reads the open Gmail thread and inserts a reviewed draft |
 | `linkedin.com` | Reads the open LinkedIn conversation and inserts a reviewed draft |
 | `generativelanguage.googleapis.com` | Sends user-initiated generation and connection-test requests to Gemini |
@@ -238,6 +247,7 @@ From the repository root, run:
 node scripts/validate.mjs
 node scripts/test-background.mjs
 node scripts/test-email-utils.mjs
+node scripts/test-side-panel.mjs
 ```
 
 You can also perform syntax checks with:
@@ -280,6 +290,7 @@ Before submitting a change:
 - The extension has no backend, account system, cross-device settings sync, analytics dashboard, or centralized key management.
 - Career-profile fields are stored only in the current Chrome profile and do not automatically sync between browsers or devices.
 - Generic form compatibility depends on the website’s HTML and security model; no browser extension can access every possible field on every possible website.
+- Open shadow DOM and same-origin frames are scanned, but closed shadow DOM and cross-origin embedded forms remain inaccessible without broader site permissions.
 - The form assistant handles standard text inputs and editable fields, not dropdowns, radio buttons, checkboxes, file uploads, CAPTCHAs, or form submission.
 - LinkedIn’s applicable terms and automation policies should be reviewed before distributing or expanding LinkedIn-related functionality.
 - The current key-storage design is not recommended for a production Chrome Web Store release.
