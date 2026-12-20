@@ -185,6 +185,8 @@ The model is instructed to select only the strongest verified matches and to omi
 
 Workflow text, detected questions, selections, and drafts are kept only in the currently open side-panel document. Closing Career Relay resets that temporary context. Gemini settings and the explicitly saved career profile remain in `chrome.storage.local` until the user changes or removes them.
 
+To clear the current workflow without closing the side panel, click the **refresh button (↻)** in the header. It resets filled-in workflow fields, selections, detected questions, and the current draft while keeping saved Gemini settings and the saved career profile.
+
 This workflow works with many standard web forms without a hard-coded website list. It cannot guarantee compatibility with every site. Browser-internal pages, protected browser stores, cross-origin embedded forms, closed shadow DOM, canvas-based interfaces, and websites that block script injection may be inaccessible.
 
 The assistant intentionally does not handle passwords, OTPs, CAPTCHAs, payment fields, file uploads, checkboxes, legal consent, electronic signatures, protected demographic questions, medical/disability information, criminal-history questions, or identity-document numbers. Those must be completed manually.

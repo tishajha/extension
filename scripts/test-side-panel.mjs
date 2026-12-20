@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 
 const manifest = JSON.parse(await readFile("manifest.json", "utf8"));
 const background = await readFile("background.js", "utf8");
+const popupHtml = await readFile("popup.html", "utf8");
 const popup = await readFile("popup.js", "utf8");
 const formAssistant = await readFile("content/generic-form.js", "utf8");
 
@@ -18,6 +19,10 @@ assert.match(popup, /detectedFormFields/);
 assert.match(popup, /GENERIC_EMAIL_GOAL/);
 assert.match(popup, /visibilitychange/);
 assert.match(popup, /resetTemporaryContext/);
+assert.match(popupHtml, /id="refreshWorkflow"/);
+assert.match(popup, /refreshWorkflow\.addEventListener\("click", refreshWorkflow\)/);
+assert.match(popup, /function refreshWorkflow\(\)\s*{\s*resetTemporaryContext\(\)/);
+assert.match(popup, /Saved settings and career profile were kept/);
 
 assert.match(formAssistant, /collectSearchRoots/);
 assert.match(formAssistant, /shadowRoot/);

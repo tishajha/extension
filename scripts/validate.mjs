@@ -39,6 +39,7 @@ if (!popup.includes("<title>Career Relay</title>") || !popup.includes("<h1>Caree
 }
 for (const id of [
   "workflow",
+  "refreshWorkflow",
   "generate",
   "draft",
   "insert",
@@ -126,6 +127,9 @@ if (popupScript.includes("chrome.storage.session") || popupScript.includes("PANE
 }
 if (!popupScript.includes("visibilitychange") || !popupScript.includes("resetTemporaryContext")) {
   throw new Error("Side panel is missing its close/hide reset behavior.");
+}
+if (!popupScript.includes('refreshWorkflow.addEventListener("click", refreshWorkflow)') || !popupScript.includes("function refreshWorkflow()")) {
+  throw new Error("Side panel is missing its manual workflow refresh behavior.");
 }
 if (!popupScript.includes("GENERIC_EMAIL_GOAL") || !popupScript.includes('composeMode: genericEmail ? "generic-email" : "reply"')) {
   throw new Error("Popup is missing the custom standalone email workflow.");

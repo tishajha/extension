@@ -4,6 +4,7 @@ const GENERIC_EMAIL_GOAL = "Draft a new standalone email using the user's extra 
 const elements = {
   pageStatus: document.querySelector("#pageStatus"),
   version: document.querySelector("#version"),
+  refreshWorkflow: document.querySelector("#refreshWorkflow"),
   workflow: document.querySelector("#workflow"),
   tone: document.querySelector("#tone"),
   followUpFields: document.querySelector("#followUpFields"),
@@ -62,6 +63,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") resetTemporaryContext();
 });
 elements.workflow.addEventListener("change", () => updateWorkflow());
+elements.refreshWorkflow.addEventListener("click", refreshWorkflow);
 elements.goal.addEventListener("change", updateFollowUpGoal);
 elements.outreachFormat.addEventListener("change", () => {
   elements.draftSection.hidden = true;
@@ -184,6 +186,12 @@ function resetTemporaryContext() {
   renderFormFields([]);
   updateWorkflow({ resetDraft: false });
   showMessage("");
+}
+
+function refreshWorkflow() {
+  resetTemporaryContext();
+  showMessage("Current workflow cleared. Saved settings and career profile were kept.", "success");
+  elements.workflow.focus();
 }
 
 function updateOpportunityFormat() {
