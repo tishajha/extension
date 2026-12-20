@@ -1,5 +1,5 @@
 const PROFILE_STORAGE_KEY = "careerProfile";
-const PANEL_STATE_PREFIX = "careerRelayPanelState:";
+const GENERIC_EMAIL_GOAL = "Draft a new standalone email using the user's extra context as the primary instruction.";
 
 const elements = {
   pageStatus: document.querySelector("#pageStatus"),
@@ -10,6 +10,8 @@ const elements = {
   opportunityFields: document.querySelector("#opportunityFields"),
   applicationFields: document.querySelector("#applicationFields"),
   goal: document.querySelector("#goal"),
+  notesLabel: document.querySelector("#notesLabel"),
+  notesOptional: document.querySelector("#notesOptional"),
   notes: document.querySelector("#notes"),
   readLinkedInPost: document.querySelector("#readLinkedInPost"),
   opportunityPost: document.querySelector("#opportunityPost"),
@@ -54,10 +56,13 @@ const elements = {
 let activeTabId;
 let pageContext;
 let detectedFormFields = [];
-let saveStateTimer;
 
 document.addEventListener("DOMContentLoaded", initialize);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") resetTemporaryContext();
+});
 elements.workflow.addEventListener("change", () => updateWorkflow());
+elements.goal.addEventListener("change", updateFollowUpGoal);
 elements.outreachFormat.addEventListener("change", () => {
   elements.draftSection.hidden = true;
   updateOpportunityFormat();
@@ -71,9 +76,6 @@ elements.copy.addEventListener("click", copyDraft);
 elements.saveProfile.addEventListener("click", saveCareerProfile);
 elements.saveSettings.addEventListener("click", saveSettings);
 elements.testConnection.addEventListener("click", testConnection);
-document.querySelector("#composer").addEventListener("input", schedulePanelStateSave);
-document.querySelector("#composer").addEventListener("change", schedulePanelStateSave);
-window.addEventListener("pagehide", () => savePanelState());
 
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message?.type === "FORM_FIELDS_CHANGED" && elements.workflow.value === "application") {
@@ -95,8 +97,7 @@ async function initialize() {
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   activeTabId = tab?.id;
-  const restored = await restorePanelState();
-  if (!restored) updateWorkflow({ resetDraft: false });
+  updateWorkflow({ resetDraft: false });
 
   try {
     await ensureContentScript(tab);
@@ -138,24 +139,70 @@ function updateWorkflow({ resetDraft = true } = {}) {
         : "Open a Gmail or LinkedIn conversation";
   if (resetDraft) elements.draftSection.hidden = true;
   updateOpportunityFormat();
+  updateFollowUpGoal();
   if (resetDraft) showMessage("");
-  schedulePanelStateSave();
   if (isApplication && activeTabId && !detectedFormFields.length) {
     scanFormFields({ quiet: true });
   }
 }
 
+function updateFollowUpGoal() {
+  if (elements.workflow.value !== "follow-up") return;
+  const isGenericEmail = isGenericEmailGoal();
+  elements.notesLabel.textContent = isGenericEmail ? "Email instructions" : "Extra context";
+  elements.notesOptional.textContent = isGenericEmail ? "(required)" : "(optional)";
+  elements.notes.placeholder = isGenericEmail
+    ? "Describe the email you want to write, the recipient relationship, purpose, facts to include, and the action you want from them."
+    : "Example: Reason, preferred dates, or availability (Tuesday after 2 PM).";
+  elements.pageStatus.textContent = isGenericEmail
+    ? "Describe the new email in Extra context"
+    : pageContext?.conversation
+      ? formatPageStatus(pageContext)
+      : "Open a Gmail or LinkedIn conversation";
+}
+
+function isGenericEmailGoal() {
+  return elements.workflow.value === "follow-up" && elements.goal.value === GENERIC_EMAIL_GOAL;
+}
+
+function resetTemporaryContext() {
+  elements.workflow.value = "follow-up";
+  elements.tone.value = "professional and warm";
+  elements.goal.selectedIndex = 0;
+  elements.notes.value = "";
+  elements.opportunityPost.value = "";
+  elements.outreachFormat.value = "linkedin-message";
+  elements.compensationPolicy.value = "if-requested";
+  elements.opportunityNotes.value = "";
+  elements.answerLength.value = "medium";
+  elements.answerNotes.value = "";
+  elements.draft.value = "";
+  elements.emailRecipient.value = "";
+  elements.emailSubject.value = "";
+  elements.draftSection.hidden = true;
+  detectedFormFields = [];
+  renderFormFields([]);
+  updateWorkflow({ resetDraft: false });
+  showMessage("");
+}
+
 function updateOpportunityFormat() {
   const isEmail = isOpportunityEmail();
+  const isComment = isOpportunityComment();
   elements.emailComposeFields.hidden = !isEmail;
-  elements.draftLabel.textContent = isEmail ? "Email body" : "Draft";
+  elements.draftLabel.textContent = isEmail ? "Email body" : isComment ? "LinkedIn comment" : "Draft";
   if (elements.workflow.value === "opportunity") {
-    elements.insert.textContent = isEmail ? "Open in Gmail" : "Insert into message";
+    elements.generate.textContent = isComment ? "Generate comment" : "Generate outreach message";
+    elements.insert.textContent = isEmail ? "Open in Gmail" : isComment ? "Copy comment" : "Insert into message";
   }
 }
 
 function isOpportunityEmail() {
   return elements.workflow.value === "opportunity" && elements.outreachFormat.value === "email";
+}
+
+function isOpportunityComment() {
+  return elements.workflow.value === "opportunity" && elements.outreachFormat.value === "linkedin-comment";
 }
 
 async function readCurrentLinkedInPost() {
@@ -220,7 +267,6 @@ async function scanFormFields({ quiet = false } = {}) {
         detectedFormFields.length ? "success" : "error"
       );
     }
-    await savePanelState();
   } catch (error) {
     detectedFormFields = [];
     renderFormFields([]);
@@ -245,68 +291,6 @@ function renderFormFields(fields, preferredFieldId = "") {
   if (preferredFieldId && fields.some((field) => field.id === preferredFieldId)) {
     elements.formField.value = preferredFieldId;
   }
-}
-
-function schedulePanelStateSave() {
-  clearTimeout(saveStateTimer);
-  saveStateTimer = setTimeout(() => savePanelState(), 150);
-}
-
-async function savePanelState() {
-  if (!activeTabId || !chrome.storage.session) return;
-  clearTimeout(saveStateTimer);
-  const state = {
-    workflow: elements.workflow.value,
-    tone: elements.tone.value,
-    goal: elements.goal.value,
-    notes: elements.notes.value,
-    opportunityPost: elements.opportunityPost.value,
-    outreachFormat: elements.outreachFormat.value,
-    compensationPolicy: elements.compensationPolicy.value,
-    opportunityNotes: elements.opportunityNotes.value,
-    detectedFormFields,
-    selectedFormField: elements.formField.value,
-    answerLength: elements.answerLength.value,
-    answerNotes: elements.answerNotes.value,
-    draft: elements.draft.value,
-    draftVisible: !elements.draftSection.hidden,
-    emailRecipient: elements.emailRecipient.value,
-    emailSubject: elements.emailSubject.value
-  };
-  await chrome.storage.session.set({ [`${PANEL_STATE_PREFIX}${activeTabId}`]: state });
-}
-
-async function restorePanelState() {
-  if (!activeTabId || !chrome.storage.session) return false;
-  const key = `${PANEL_STATE_PREFIX}${activeTabId}`;
-  const stored = await chrome.storage.session.get(key);
-  const state = stored[key];
-  if (!state) return false;
-
-  setElementValue(elements.workflow, state.workflow);
-  setElementValue(elements.tone, state.tone);
-  setElementValue(elements.goal, state.goal);
-  setElementValue(elements.notes, state.notes);
-  setElementValue(elements.opportunityPost, state.opportunityPost);
-  setElementValue(elements.outreachFormat, state.outreachFormat);
-  setElementValue(elements.compensationPolicy, state.compensationPolicy);
-  setElementValue(elements.opportunityNotes, state.opportunityNotes);
-  setElementValue(elements.answerLength, state.answerLength);
-  setElementValue(elements.answerNotes, state.answerNotes);
-  setElementValue(elements.draft, state.draft);
-  setElementValue(elements.emailRecipient, state.emailRecipient);
-  setElementValue(elements.emailSubject, state.emailSubject);
-
-  detectedFormFields = Array.isArray(state.detectedFormFields) ? state.detectedFormFields : [];
-  renderFormFields(detectedFormFields);
-  setElementValue(elements.formField, state.selectedFormField);
-  updateWorkflow({ resetDraft: false });
-  elements.draftSection.hidden = !state.draftVisible;
-  return true;
-}
-
-function setElementValue(element, value) {
-  if (value !== undefined && value !== null) element.value = value;
 }
 
 async function generateApplicationAnswer() {
@@ -354,15 +338,33 @@ async function generateApplicationAnswer() {
 }
 
 async function generateFollowUpDraft() {
+  const genericEmail = isGenericEmailGoal();
+  const notes = elements.notes.value.trim();
+  if (genericEmail && !notes) {
+    showMessage("Describe the email you want to write in Extra context first.", "error");
+    return;
+  }
   setBusy(elements.generate, true, "Drafting…");
-  showMessage("Reading the conversation and drafting a reply…");
+  showMessage(genericEmail ? "Drafting a new email from your instructions…" : "Reading the conversation and drafting a reply…");
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     activeTabId = tab?.id;
-    await ensureContentScript(tab);
-    pageContext = await sendToActiveTab({ type: "GET_CONVERSATION" });
-    if (!pageContext?.conversation) {
+    if (genericEmail) {
+      pageContext = null;
+      if (tab?.url?.startsWith("https://mail.google.com/") || tab?.url?.startsWith("https://www.linkedin.com/")) {
+        try {
+          await ensureContentScript(tab);
+          pageContext = await sendToActiveTab({ type: "GET_CONVERSATION" });
+        } catch (_error) {
+          // A custom email can be generated from Extra context without a readable thread.
+        }
+      }
+    } else {
+      await ensureContentScript(tab);
+      pageContext = await sendToActiveTab({ type: "GET_CONVERSATION" });
+    }
+    if (!genericEmail && !pageContext?.conversation) {
       throw new Error("No messages were detected. Open a conversation, reload the Gmail or LinkedIn tab, and try again.");
     }
     const settings = await chrome.storage.local.get(["geminiApiKey", "geminiModel"]);
@@ -371,11 +373,12 @@ async function generateFollowUpDraft() {
       payload: {
         apiKey: settings.geminiApiKey,
         model: settings.geminiModel || "gemini-3.5-flash-lite",
-        conversation: pageContext.conversation,
-        platform: pageContext.platform,
+        conversation: pageContext?.conversation || "",
+        platform: genericEmail ? "Gmail" : pageContext?.platform,
         tone: elements.tone.value,
         goal: elements.goal.value,
-        notes: elements.notes.value
+        notes,
+        composeMode: genericEmail ? "generic-email" : "reply"
       }
     });
     showGeneratedDraft(result);
@@ -425,7 +428,7 @@ async function generateOpportunityDraft() {
   } catch (error) {
     showMessage(error?.message || "Could not generate the opportunity message.", "error");
   } finally {
-    setBusy(elements.generate, false, "Generate outreach message");
+    setBusy(elements.generate, false, isOpportunityComment() ? "Generate comment" : "Generate outreach message");
   }
 }
 
@@ -445,9 +448,10 @@ function showGeneratedDraft(result) {
   const modelNote = result.model ? ` Generated with ${result.model}.` : "";
   const actionNote = isOpportunityEmail()
     ? " Review the recipient, subject, and body, then open it in Gmail."
-    : " Review it before inserting or sending.";
+    : isOpportunityComment()
+      ? " Review it, then copy and post it manually on LinkedIn."
+      : " Review it before inserting or sending.";
   showMessage(`Draft ready.${modelNote}${actionNote}`, "success");
-  savePanelState();
 }
 
 function buildFallbackEmailSubject() {
@@ -470,8 +474,16 @@ async function insertDraft() {
       showMessage("Gmail compose opened with the recipient, subject, and email body. Review it before sending.", "success");
       return;
     }
+    if (isOpportunityComment()) {
+      await navigator.clipboard.writeText(text);
+      showMessage("Comment copied. Review the LinkedIn post, paste it, and post it manually.", "success");
+      return;
+    }
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     activeTabId = tab?.id;
+    if (isGenericEmailGoal() && !tab?.url?.startsWith("https://mail.google.com/")) {
+      throw new Error("Open Gmail to insert this email, or use Copy instead.");
+    }
     if (elements.workflow.value === "application") {
       const fieldId = elements.formField.value;
       if (!fieldId) throw new Error("Scan the page and select a question first.");
@@ -484,7 +496,6 @@ async function insertDraft() {
           : "Filled the selected field. Review it before submitting the form.",
         "success"
       );
-      await savePanelState();
       return;
     }
     await ensureContentScript(tab);

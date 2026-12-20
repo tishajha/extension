@@ -45,12 +45,13 @@
               <option value="Confirm interest and suggest a short call.">Suggest a call</option>
               <option value="Politely request to reschedule an interview. Briefly acknowledge the inconvenience, reaffirm interest in the opportunity, and use only the reason and alternative availability provided in the conversation or extra context. If no alternative times are provided, ask the recipient to suggest a suitable time instead of inventing dates.">Reschedule an interview</option>
               <option value="Thank them and clearly state the next action.">Thank and clarify next action</option>
+              <option value="Draft a new standalone email using the user's extra context as the primary instruction.">Write a custom email from extra context</option>
             </select>
           </label>
 
           <label>
-            Extra context <span>(optional)</span>
-            <textarea id="notes" rows="2" maxlength="1500" placeholder="Example: Reason, preferred dates, or availability (Tuesday after 2 PM)."></textarea>
+            <span id="notesLabel" class="field-label">Extra context</span> <span id="notesOptional">(optional)</span>
+            <textarea id="notes" rows="3" maxlength="1500" placeholder="Example: Reason, preferred dates, availability, or complete instructions for a custom email."></textarea>
           </label>
         </div>
 
@@ -68,6 +69,7 @@
               <option value="linkedin-message">LinkedIn direct message</option>
               <option value="connection-note">LinkedIn connection note (max 300 characters)</option>
               <option value="email">Email outreach</option>
+              <option value="linkedin-comment">LinkedIn post comment</option>
             </select>
           </label>
 
@@ -85,7 +87,7 @@
             <textarea id="opportunityNotes" rows="2" maxlength="1500" placeholder="Example: Mention that I can join after 30 days, or ask whether remote work is possible."></textarea>
           </label>
 
-          <p class="helper-note">Your saved career profile is used to personalize the message. Only claim experience and skills that are present in that profile.</p>
+          <p class="helper-note">Your saved career profile is used to personalize the message. Only claim experience and skills that are present in that profile. Public comments stay brief and omit private profile details.</p>
         </div>
 
         <div id="applicationFields" hidden>

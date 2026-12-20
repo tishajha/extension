@@ -10,7 +10,9 @@ const requiredFiles = [
   "email-utils.js",
   "content/gmail.js",
   "content/linkedin.js",
-  "content/generic-form.js"
+  "content/generic-form.js",
+  "scripts/test-google-forms.mjs",
+  "scripts/test-linkedin.mjs"
 ];
 
 for (const path of requiredFiles) {
@@ -40,6 +42,8 @@ for (const id of [
   "generate",
   "draft",
   "insert",
+  "notesLabel",
+  "notesOptional",
   "opportunityPost",
   "readLinkedInPost",
   "applicationFields",
@@ -66,8 +70,14 @@ for (const id of [
 if (!popup.includes(">Reschedule an interview</option>")) {
   throw new Error("Popup is missing the interview rescheduling goal.");
 }
+if (!popup.includes(">Write a custom email from extra context</option>")) {
+  throw new Error("Popup is missing the custom email goal.");
+}
 if (!popup.includes(">Respond to a job opportunity</option>")) {
   throw new Error("Popup is missing the opportunity outreach workflow.");
+}
+if (!popup.includes('<option value="linkedin-comment">LinkedIn post comment</option>')) {
+  throw new Error("Popup is missing the LinkedIn post comment format.");
 }
 if (!popup.includes(">Answer a form or application question</option>")) {
   throw new Error("Popup is missing the generic application-answer workflow.");
@@ -80,6 +90,9 @@ if (!background.includes("GENERATE_OPPORTUNITY_OUTREACH")) {
 if (!background.includes("GENERATE_APPLICATION_ANSWER")) {
   throw new Error("Background worker is missing application answer generation.");
 }
+if (!background.includes('"linkedin-comment"') || !background.includes("public LinkedIn post comment")) {
+  throw new Error("Background worker is missing public LinkedIn comment generation.");
+}
 if (!background.includes("openPanelOnActionClick")) {
   throw new Error("Background worker is missing side-panel action behavior.");
 }
@@ -88,22 +101,34 @@ const linkedIn = await readFile("content/linkedin.js", "utf8");
 if (!linkedIn.includes("GET_LINKEDIN_OPPORTUNITY")) {
   throw new Error("LinkedIn content script is missing opportunity-post extraction.");
 }
+for (const capability of ["findLinkedInMessageEditor", "linkedInEditorScore", "findNearbySendButton", "beforeinput"]) {
+  if (!linkedIn.includes(capability)) throw new Error(`LinkedIn content script is missing ${capability}.`);
+}
 
 const popupScript = await readFile("popup.js", "utf8");
 if (!popupScript.includes("buildGmailComposeUrl") || !popupScript.includes("chrome.tabs.create")) {
   throw new Error("Popup is missing the Gmail compose workflow.");
+}
+if (!popupScript.includes("isOpportunityComment") || !popupScript.includes("Copy comment")) {
+  throw new Error("Popup is missing the reviewed LinkedIn comment copy workflow.");
 }
 
 const genericForm = await readFile("content/generic-form.js", "utf8");
 for (const messageType of ["GET_FORM_FIELDS", "FILL_FORM_FIELD", "PING_FORM_ASSISTANT"]) {
   if (!genericForm.includes(messageType)) throw new Error(`Generic form assistant is missing ${messageType}.`);
 }
-for (const capability of ["shadowRoot", "MutationObserver", "FORM_FIELDS_CHANGED", "contentDocument"]) {
+for (const capability of ["shadowRoot", "MutationObserver", "FORM_FIELDS_CHANGED", "contentDocument", "[role=\"textbox\"]", "[role='listitem']", "ownerDocument?.defaultView"]) {
   if (!genericForm.includes(capability)) throw new Error(`Generic form assistant is missing ${capability} support.`);
 }
 
-if (!popupScript.includes("chrome.storage.session") || !popupScript.includes("PANEL_STATE_PREFIX")) {
-  throw new Error("Side-panel application state persistence is missing.");
+if (popupScript.includes("chrome.storage.session") || popupScript.includes("PANEL_STATE_PREFIX")) {
+  throw new Error("Temporary workflow context must reset when the side panel closes.");
+}
+if (!popupScript.includes("visibilitychange") || !popupScript.includes("resetTemporaryContext")) {
+  throw new Error("Side panel is missing its close/hide reset behavior.");
+}
+if (!popupScript.includes("GENERIC_EMAIL_GOAL") || !popupScript.includes('composeMode: genericEmail ? "generic-email" : "reply"')) {
+  throw new Error("Popup is missing the custom standalone email workflow.");
 }
 
 console.log("✓ Manifest and required extension files are valid.");

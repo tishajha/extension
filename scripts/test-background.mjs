@@ -108,6 +108,40 @@ assert.match(rescheduleBody.input, /Politely request to reschedule an interview/
 assert.match(rescheduleBody.input, /I have a medical appointment/);
 assert.match(rescheduleBody.input, /Monday after 2 PM or Tuesday morning/);
 
+const customEmailResult = await dispatch({
+  type: "GENERATE_FOLLOW_UP",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    conversation: "",
+    platform: "Gmail",
+    tone: "professional and warm",
+    goal: "Draft a new standalone email using the user's extra context as the primary instruction.",
+    notes: "Write to a former manager asking whether they would be comfortable providing a reference for a backend engineering role.",
+    composeMode: "generic-email"
+  }
+});
+assert.equal(customEmailResult.ok, true);
+const customEmailBody = JSON.parse(capturedRequest.options.body);
+assert.match(customEmailBody.input, /new standalone professional email/);
+assert.match(customEmailBody.input, /primary source/);
+assert.match(customEmailBody.input, /former manager/);
+assert.match(customEmailBody.input, /No readable email thread was supplied/);
+assert.match(customEmailBody.input, /Do not include a Subject line/);
+
+const missingCustomEmailContext = await dispatch({
+  type: "GENERATE_FOLLOW_UP",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    conversation: "",
+    composeMode: "generic-email",
+    notes: ""
+  }
+});
+assert.equal(missingCustomEmailContext.ok, false);
+assert.match(missingCustomEmailContext.error, /Extra context/);
+
 const opportunityResult = await dispatch({
   type: "GENERATE_OPPORTUNITY_OUTREACH",
   payload: {
@@ -189,6 +223,44 @@ const connectionNoteBody = JSON.parse(capturedRequest.options.body);
 assert.match(connectionNoteBody.input, /at most 300 characters/);
 assert.match(connectionNoteBody.input, /Do not mention compensation/);
 assert.doesNotMatch(connectionNoteBody.input, /₹25–30 LPA/);
+
+const publicCommentResult = await dispatch({
+  type: "GENERATE_OPPORTUNITY_OUTREACH",
+  payload: {
+    apiKey: "test-gemini-key",
+    model: "gemini-3.8-flash",
+    post: "We are hiring a Java backend engineer. Email applications to jobs@example.org and share expected compensation.",
+    tone: "professional and warm",
+    format: "linkedin-comment",
+    compensationPolicy: "always",
+    notes: "I sent the recruiter an email.",
+    profile: {
+      name: "Test Candidate",
+      targetRoles: "Backend Engineer",
+      experienceSummary: "5 years building backend services.",
+      skills: "Java, Spring Boot",
+      availability: "30-day notice period",
+      compensation: "₹25–30 LPA",
+      resumeUrl: "https://example.com/resume.pdf",
+      portfolioUrl: "https://example.com/portfolio",
+      notes: "Private candidate context."
+    }
+  }
+});
+assert.equal(publicCommentResult.ok, true);
+const publicCommentBody = JSON.parse(capturedRequest.options.body);
+assert.match(publicCommentBody.input, /public LinkedIn post comment/);
+assert.match(publicCommentBody.input, /20–45 words/);
+assert.match(publicCommentBody.input, /reached out separately/);
+assert.match(publicCommentBody.input, /Never mention compensation/);
+assert.match(publicCommentBody.input, /complement a private DM or email/);
+assert.doesNotMatch(publicCommentBody.input, /₹25–30 LPA/);
+assert.doesNotMatch(publicCommentBody.input, /30-day notice period/);
+assert.doesNotMatch(publicCommentBody.input, /5 years building backend services/);
+assert.doesNotMatch(publicCommentBody.input, /Skills: Java, Spring Boot/);
+assert.doesNotMatch(publicCommentBody.input, /example\.com\/resume/);
+assert.doesNotMatch(publicCommentBody.input, /example\.com\/portfolio/);
+assert.doesNotMatch(publicCommentBody.input, /Private candidate context/);
 
 const unrequestedCompensationResult = await dispatch({
   type: "GENERATE_OPPORTUNITY_OUTREACH",

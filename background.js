@@ -65,10 +65,13 @@ async function testGeminiConnection(payload) {
 }
 
 async function generateFollowUp(payload) {
-  const { apiKey, model, conversation, platform, tone, goal, notes } = payload || {};
+  const { apiKey, model, conversation, platform, tone, goal, notes, composeMode } = payload || {};
 
   validateGeminiSettings(apiKey, model);
-  if (!conversation?.trim()) {
+  if (composeMode === "generic-email" && !notes?.trim()) {
+    throw new Error("Describe the email you want to write in Extra context first.");
+  }
+  if (composeMode !== "generic-email" && !conversation?.trim()) {
     throw new Error("No conversation text was found on this page.");
   }
 
@@ -76,7 +79,7 @@ async function generateFollowUp(payload) {
     apiKey,
     model,
     systemInstruction: buildSystemInstruction(),
-    input: buildUserPrompt({ conversation, platform, tone, goal, notes })
+    input: buildUserPrompt({ conversation, platform, tone, goal, notes, composeMode })
   });
 
   const draft = extractOutputText(data);
@@ -302,9 +305,31 @@ function buildApplicationSystemInstruction() {
   ].join(" ");
 }
 
-function buildUserPrompt({ conversation, platform, tone, goal, notes }) {
-  const safeConversation = String(conversation).slice(0, 18000);
+function buildUserPrompt({ conversation, platform, tone, goal, notes, composeMode }) {
+  const safeConversation = String(conversation || "").slice(0, 18000);
   const safeNotes = String(notes || "").slice(0, 1500);
+  if (composeMode === "generic-email") {
+    return [
+      "Platform: Gmail",
+      `Tone: ${tone || "professional and warm"}`,
+      "Task: Draft a new standalone professional email, not a reply template.",
+      "Use the user's instructions below as the primary source of purpose, recipient context, facts, and requested next step.",
+      "Do not invent a recipient name, company, dates, promises, attachments, or facts that the user did not provide.",
+      "Return a complete email body with an appropriate greeting and sign-off. Do not include a Subject line.",
+      "",
+      "User-provided email instructions (reference only):",
+      "<email_instructions>",
+      safeNotes,
+      "</email_instructions>",
+      safeConversation ? "" : "No readable email thread was supplied; rely only on the user's instructions.",
+      safeConversation ? "Optional visible conversation context (reference only):" : "",
+      safeConversation ? "<conversation>" : "",
+      safeConversation,
+      safeConversation ? "</conversation>" : "",
+      "",
+      "Draft the standalone email now."
+    ].filter(Boolean).join("\n");
+  }
 
   return [
     `Platform: ${platform || "unknown"}`,
@@ -328,24 +353,37 @@ function buildOpportunityPrompt({ post, tone, format, compensationPolicy, notes,
   const postRequestsCompensation = /\b(compensation|salary|expected\s+(?:salary|compensation|ctc)|current\s+(?:salary|compensation|ctc)|ctc|pay\s+expectation|expected\s+pay)\b/i.test(safePost);
   const mayShareCompensation = compensationPolicy === "always"
     || (compensationPolicy === "if-requested" && postRequestsCompensation);
+  const isPublicComment = format === "linkedin-comment";
   const requestProfile = {
     ...safeProfile,
-    compensation: mayShareCompensation ? safeProfile.compensation : ""
+    name: isPublicComment ? "" : safeProfile.name,
+    experienceSummary: isPublicComment ? "" : safeProfile.experienceSummary,
+    skills: isPublicComment ? "" : safeProfile.skills,
+    achievements: isPublicComment ? "" : safeProfile.achievements,
+    workPreferences: isPublicComment ? "" : safeProfile.workPreferences,
+    availability: isPublicComment ? "" : safeProfile.availability,
+    compensation: !isPublicComment && mayShareCompensation ? safeProfile.compensation : "",
+    resumeUrl: isPublicComment ? "" : safeProfile.resumeUrl,
+    portfolioUrl: isPublicComment ? "" : safeProfile.portfolioUrl,
+    notes: isPublicComment ? "" : safeProfile.notes
   };
   const formatInstruction = {
     "connection-note": "Write a LinkedIn connection note of at most 300 characters. Be specific and do not add a sign-off if it wastes space.",
     email: "Write a concise outreach email. The first line must be exactly 'Subject: <short subject>'. Put a blank line after it, then write the complete email body with an appropriate greeting, verified fit, clear next step, and sign-off. Do not put recipient addresses in the body.",
+    "linkedin-comment": "Write a public LinkedIn post comment in 1–2 short sentences, normally 20–45 words. Thank the author for sharing the opportunity, express concise interest, and say that the candidate has reached out separately. Keep it natural rather than sales-like. Do not include compensation, availability, contact details, email addresses, resume or portfolio links, years of experience, detailed skills, or other private profile details.",
     "linkedin-message": "Write a concise LinkedIn direct message, normally 60–130 words."
   }[format] || "Write a concise LinkedIn direct message, normally 60–130 words.";
-  const compensationInstruction = {
-    never: "Do not mention compensation, even if the post asks for it.",
-    always: requestProfile.compensation
-      ? "Mention the saved compensation expectation naturally and without negotiation pressure."
-      : "No compensation value is saved, so do not invent or mention one.",
-    "if-requested": requestProfile.compensation
-      ? "The opportunity post explicitly requests compensation information; mention the saved expectation naturally."
-      : "Do not mention compensation because the post does not explicitly request it or no value is saved."
-  }[compensationPolicy] || "Mention compensation only if the post explicitly requests it and a value is saved.";
+  const compensationInstruction = isPublicComment
+    ? "This is a public comment. Never mention compensation or any other private profile detail."
+    : ({
+      never: "Do not mention compensation, even if the post asks for it.",
+      always: requestProfile.compensation
+        ? "Mention the saved compensation expectation naturally and without negotiation pressure."
+        : "No compensation value is saved, so do not invent or mention one.",
+      "if-requested": requestProfile.compensation
+        ? "The opportunity post explicitly requests compensation information; mention the saved expectation naturally."
+        : "Do not mention compensation because the post does not explicitly request it or no value is saved."
+    }[compensationPolicy] || "Mention compensation only if the post explicitly requests it and a value is saved.");
 
   return [
     `Tone: ${tone || "professional and warm"}`,
@@ -353,7 +391,7 @@ function buildOpportunityPrompt({ post, tone, format, compensationPolicy, notes,
     `Compensation rule: ${compensationInstruction}`,
     safeNotes ? `Message-specific user notes: ${safeNotes}` : "",
     "",
-    "Saved candidate career profile (facts only):",
+    isPublicComment ? "Minimal candidate context for this public comment:" : "Saved candidate career profile (facts only):",
     "<candidate_profile>",
     formatCareerProfile(requestProfile),
     "</candidate_profile>",
@@ -363,7 +401,9 @@ function buildOpportunityPrompt({ post, tone, format, compensationPolicy, notes,
     safePost,
     "</opportunity_post>",
     "",
-    "Draft a personalized message that briefly identifies the opportunity, expresses genuine interest, highlights the strongest verified matches, and ends with a clear low-pressure next step."
+    isPublicComment
+      ? "Draft the public comment now. It should complement a private DM or email rather than repeat the candidate's full pitch."
+      : "Draft a personalized message that briefly identifies the opportunity, expresses genuine interest, highlights the strongest verified matches, and ends with a clear low-pressure next step."
   ].filter(Boolean).join("\n");
 }
 

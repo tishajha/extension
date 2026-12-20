@@ -25,7 +25,8 @@ The result is a lightweight productivity tool for recruiter conversations, inter
 ## Features
 
 - **Gmail and LinkedIn support** — reads visible email threads and LinkedIn message conversations.
-- **Opportunity outreach workflow** — read the visible LinkedIn hiring post or paste it manually, then generate a tailored direct message, connection note, or outreach email.
+- **Opportunity outreach workflow** — read the visible LinkedIn hiring post or paste it manually, then generate a tailored direct message, connection note, outreach email, or short public post comment.
+- **Public LinkedIn comments** — generate a brief public-safe comment to use after reaching out privately; comments omit compensation, availability, contact details, résumé links, and detailed profile claims, and are copied for manual posting.
 - **Gmail compose handoff** — extracts a recruiter email address from the LinkedIn post, separates the generated subject and body, and opens a new Gmail compose screen with all three fields prefilled for review.
 - **Cross-site application answers** — scan standard visible text fields on Instahyre and other job/application websites, generate a truthful profile-based answer, and fill the selected field after review.
 - **Persistent side panel** — clicking Career Relay opens a browser side panel that stays visible while you interact with an application form, so notes, selected questions, and drafts are not lost when you click back into the page.
@@ -40,6 +41,7 @@ The result is a lightweight productivity tool for recruiter conversations, inter
   - Requesting an interview reschedule
   - Thanking the recipient and clarifying the next action
 - **Safe interview rescheduling** — uses only the reason and alternate availability supplied by the user; it does not invent dates or personal circumstances.
+- **Custom standalone email** — when the predefined follow-up goals do not fit, use Extra context to describe a complete new professional email; a readable thread is optional for this mode.
 - **Editable output** — lets the user review and revise every generated draft.
 - **One-click insertion** — inserts the final text into the open Gmail or LinkedIn composer.
 - **No automatic sending** — the user must review and send the message manually.
@@ -84,7 +86,7 @@ The application workflow injects a generic form assistant into the current norma
 | --- | --- |
 | `manifest.json` | Chrome Manifest V3 configuration, permissions, content scripts, and service worker registration |
 | `popup.html` / `popup.css` | Persistent Chrome side-panel interface and styling |
-| `popup.js` | Side-panel state, per-tab session persistence, settings, tab communication, draft generation, copying, and insertion |
+| `popup.js` | Ephemeral side-panel state, settings, tab communication, draft generation, copying, and insertion |
 | `email-utils.js` | Email-address extraction, generated-email parsing, validation, and Gmail compose URL construction |
 | `background.js` | Gemini API requests, prompt construction, response parsing, retry logic, model fallback, and error handling |
 | `content/gmail.js` | Reads visible Gmail thread content and inserts drafts into Gmail replies |
@@ -150,19 +152,22 @@ The default model is `gemini-3.5-flash-lite`. Model availability, naming, quotas
 8. Click **Insert into reply** or **Copy**.
 9. Review the message in Gmail or LinkedIn and send it manually.
 
+To write an email that does not fit the predefined goals, choose **Write a custom email from extra context**. Describe the recipient relationship, purpose, facts to include, and requested next step in the required text box. Career Relay can generate this email without reading an existing thread. Open Gmail to insert it, or use **Copy**.
+
 ### Responding to a LinkedIn opportunity post
 
 1. Open the extension and select **Respond to a job opportunity**.
 2. Open **Career profile**, add your truthful reusable professional details, and click **Save career profile**.
 3. Paste the LinkedIn hiring or opportunity post into the extension.
    - Alternatively, open the post on LinkedIn and click **Read current LinkedIn post**. If needed, select the post text first so the extension reads exactly that selection.
-4. Choose a LinkedIn message, 300-character connection note, or **Email outreach**.
+4. Choose a LinkedIn message, 300-character connection note, **Email outreach**, or **LinkedIn post comment**.
 5. Choose when compensation expectations may be mentioned.
 6. Add any message-specific context.
 7. Click **Generate outreach message**.
 8. Review the result.
-   - For LinkedIn output, copy it or insert it into an open LinkedIn composer.
+   - For a LinkedIn message or connection note, copy it or insert it into an open LinkedIn composer.
    - For email output, review/edit the detected recipient, subject, and body, then click **Open in Gmail**. Gmail opens in a new tab with the fields prefilled; send it manually.
+   - For a public comment, click **Copy comment**, paste it below the opportunity post, review it in context, and post it manually.
 
 The model is instructed to select only the strongest verified matches and to omit unsupported requirements rather than inventing experience. A résumé is represented by a saved link and résumé highlights, not by storing a binary document in the extension.
 
@@ -178,7 +183,7 @@ The model is instructed to select only the strongest verified matches and to omi
 8. Click **Fill selected field**.
 9. Review the field on the website and submit the form yourself.
 
-The panel saves temporary workflow state per tab in `chrome.storage.session`, including the selected workflow, detected questions, answer notes, selected field, and current draft. This state is session-only rather than permanent profile storage.
+Workflow text, detected questions, selections, and drafts are kept only in the currently open side-panel document. Closing Career Relay resets that temporary context. Gemini settings and the explicitly saved career profile remain in `chrome.storage.local` until the user changes or removes them.
 
 This workflow works with many standard web forms without a hard-coded website list. It cannot guarantee compatibility with every site. Browser-internal pages, protected browser stores, cross-origin embedded forms, closed shadow DOM, canvas-based interfaces, and websites that block script injection may be inaccessible.
 
@@ -248,6 +253,8 @@ node scripts/validate.mjs
 node scripts/test-background.mjs
 node scripts/test-email-utils.mjs
 node scripts/test-side-panel.mjs
+node scripts/test-google-forms.mjs
+node scripts/test-linkedin.mjs
 ```
 
 You can also perform syntax checks with:
@@ -272,7 +279,7 @@ Before submitting a change:
 6. Generate a draft from a non-sensitive LinkedIn test conversation.
 7. Insert the draft into LinkedIn and confirm it is not sent.
 8. Test interview rescheduling with and without alternate availability.
-9. Save a non-sensitive test career profile and generate all three opportunity-message formats.
+9. Save a non-sensitive test career profile and generate all four opportunity formats, including the public LinkedIn comment.
 10. Verify compensation behavior for never, always, and only-if-requested settings.
 11. Test reading a visible and selected LinkedIn post containing a test email address.
 12. Generate email outreach and verify that Gmail opens with the correct recipient, subject, and body without sending it.

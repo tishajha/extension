@@ -106,23 +106,88 @@ function opportunityVisibilityScore(element) {
 }
 
 function insertLinkedInDraft(text) {
-  const editor = findVisible([
-    ".msg-form__contenteditable[contenteditable=" + '"true"' + "]",
-    '[contenteditable="true"][role="textbox"]',
-    '.msg-form__msg-content-container [contenteditable="true"]'
-  ]);
+  const editor = findLinkedInMessageEditor();
 
   if (!editor) {
     return { ok: false, error: "Open a LinkedIn message composer and try Insert again." };
   }
 
+  const view = editor.ownerDocument?.defaultView || window;
   editor.focus();
+  editor.dispatchEvent(new view.InputEvent("beforeinput", {
+    bubbles: true,
+    cancelable: true,
+    inputType: "insertText",
+    data: text
+  }));
   editor.replaceChildren();
-  const paragraph = document.createElement("p");
+  const paragraph = editor.ownerDocument.createElement("p");
   paragraph.textContent = text;
   editor.appendChild(paragraph);
-  editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+  editor.dispatchEvent(new view.InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+  editor.dispatchEvent(new view.Event("change", { bubbles: true }));
   return { ok: true };
+}
+
+function findLinkedInMessageEditor() {
+  const selectors = [
+    ".msg-form__contenteditable[contenteditable='true']",
+    ".msg-form__msg-content-container [contenteditable='true']",
+    ".msg-overlay-conversation-bubble [contenteditable='true'][role='textbox']",
+    ".msg-convo-wrapper [contenteditable='true'][role='textbox']",
+    "form [contenteditable='true'][role='textbox']",
+    "[contenteditable='true'][role='textbox']"
+  ];
+  const candidates = uniqueVisibleElements(
+    selectors.flatMap((selector) => [...document.querySelectorAll(selector)])
+  ).filter(isLikelyLinkedInMessageEditor);
+
+  return candidates
+    .map((element) => ({ element, score: linkedInEditorScore(element) }))
+    .sort((a, b) => b.score - a.score)[0]?.element || null;
+}
+
+function isLikelyLinkedInMessageEditor(element) {
+  if (element.getAttribute("contenteditable") !== "true") return false;
+  if (element.matches("[aria-disabled='true']")) return false;
+  const context = cleanText([
+    element.getAttribute("aria-label"),
+    element.getAttribute("data-placeholder"),
+    element.getAttribute("title"),
+    element.closest("form, .msg-form, .msg-overlay-conversation-bubble, .msg-convo-wrapper")?.innerText
+  ].filter(Boolean).join(" "));
+  if (/search|comment|add a comment|create a post|start a post/i.test(context)) return false;
+  return Boolean(
+    element.closest(".msg-form, .msg-overlay-conversation-bubble, .msg-convo-wrapper, [class*='messaging']")
+    || /write a message|type a message|message/i.test(context)
+    || findNearbySendButton(element)
+  );
+}
+
+function linkedInEditorScore(element) {
+  let score = 0;
+  if (element.matches(".msg-form__contenteditable")) score += 100;
+  if (element.closest(".msg-form")) score += 80;
+  if (element.closest(".msg-overlay-conversation-bubble--is-active")) score += 60;
+  if (element.closest(".msg-overlay-conversation-bubble, .msg-convo-wrapper")) score += 40;
+  if (findNearbySendButton(element)) score += 50;
+  const label = cleanText([
+    element.getAttribute("aria-label"),
+    element.getAttribute("data-placeholder")
+  ].filter(Boolean).join(" "));
+  if (/write a message|type a message|message/i.test(label)) score += 30;
+  const rect = element.getBoundingClientRect();
+  score += Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+  return score;
+}
+
+function findNearbySendButton(element) {
+  const container = element.closest("form, .msg-form, .msg-overlay-conversation-bubble, .msg-convo-wrapper") || element.parentElement;
+  return [...(container?.querySelectorAll("button") || [])].find((button) => {
+    if (button.offsetParent === null) return false;
+    const label = cleanText(`${button.getAttribute("aria-label") || ""} ${button.textContent || ""}`);
+    return /^send\b|send message/i.test(label);
+  }) || null;
 }
 
 function uniqueVisibleElements(elements) {

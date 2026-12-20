@@ -50,6 +50,7 @@ label {
 }
 
 label span { color: #77837b; font-weight: 500; }
+label .field-label { color: inherit; font-weight: 700; }
 summary span { color: #77837b; font-size: 10px; font-weight: 600; }
 
 input, select, textarea {

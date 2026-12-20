@@ -11,12 +11,13 @@ assert.ok(manifest.permissions.includes("sidePanel"));
 assert.equal(manifest.action?.default_popup, undefined);
 assert.match(background, /openPanelOnActionClick:\s*true/);
 
-assert.match(popup, /chrome\.storage\.session\.set/);
-assert.match(popup, /chrome\.storage\.session\.get/);
-assert.match(popup, /careerRelayPanelState:/);
+assert.doesNotMatch(popup, /chrome\.storage\.session/);
+assert.doesNotMatch(popup, /careerRelayPanelState:/);
+assert.doesNotMatch(popup, /savePanelState|restorePanelState/);
 assert.match(popup, /detectedFormFields/);
-assert.match(popup, /selectedFormField/);
-assert.match(popup, /draftVisible/);
+assert.match(popup, /GENERIC_EMAIL_GOAL/);
+assert.match(popup, /visibilitychange/);
+assert.match(popup, /resetTemporaryContext/);
 
 assert.match(formAssistant, /collectSearchRoots/);
 assert.match(formAssistant, /shadowRoot/);
@@ -25,4 +26,4 @@ assert.match(formAssistant, /MutationObserver/);
 assert.match(formAssistant, /FORM_FIELDS_CHANGED/);
 assert.match(formAssistant, /beforeinput/);
 
-console.log("✓ Side panel, session state, dynamic form scanning, and controlled-field support tests passed.");
+console.log("✓ Side panel reset behavior, dynamic form scanning, and controlled-field support tests passed.");

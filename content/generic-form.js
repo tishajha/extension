@@ -6,6 +6,8 @@
   const UNSAFE_PATTERN = /\b(password|passcode|otp|one[- ]?time|verification code|captcha|security code|cvv|cvc|credit card|debit card|card number|bank account|routing number|upi pin|pin number|social security|ssn|aadhaar|passport number)\b/i;
   let fieldCounter = 0;
   const fieldElements = new Map();
+  const observedRoots = new WeakSet();
+  const observers = [];
   let mutationTimer;
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -18,15 +20,16 @@
     }
   });
 
-  const observer = new MutationObserver((mutations) => {
+  function handleMutations(mutations) {
     const affectsFields = mutations.some((mutation) => mutation.type === "childList" && mutation.addedNodes.length);
     if (!affectsFields) return;
     clearTimeout(mutationTimer);
     mutationTimer = setTimeout(() => {
       chrome.runtime.sendMessage({ type: "FORM_FIELDS_CHANGED" }).catch(() => {});
     }, 500);
-  });
-  observer.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  observeSearchRoots();
 
   function collectFields() {
     const selector = [
@@ -38,10 +41,13 @@
       'input[type="tel"]',
       'input[type="number"]',
       'input[type="search"]',
+      '[role="textbox"]',
       '[contenteditable="true"]',
       '[contenteditable="plaintext-only"]'
     ].join(",");
-    const candidates = collectSearchRoots(document)
+    const roots = collectSearchRoots(document);
+    observeSearchRoots(roots);
+    const candidates = roots
       .flatMap((root) => [...root.querySelectorAll(selector)]);
     fieldElements.clear();
 
@@ -64,7 +70,9 @@
   }
 
   function isSupportedVisibleField(element) {
-    if (!(element instanceof HTMLElement) || !isElementVisible(element)) return false;
+    if (!element || element.nodeType !== 1 || !isElementVisible(element)) return false;
+    const tagName = String(element.tagName || "").toUpperCase();
+    if (!["INPUT", "TEXTAREA"].includes(tagName) && !element.isContentEditable) return false;
     if (element.matches(":disabled, [readonly], [aria-disabled='true']")) return false;
     const type = String(element.getAttribute("type") || "text").toLowerCase();
     if (["password", "hidden", "file", "checkbox", "radio", "submit", "button"].includes(type)) return false;
@@ -81,9 +89,10 @@
   function getQuestionText(element) {
     const texts = [];
     const root = element.getRootNode();
+    const ownerDocument = element.ownerDocument || document;
     if (element.id) {
       const explicitLabel = root.querySelector?.(`label[for="${CSS.escape(element.id)}"]`)
-        || document.querySelector(`label[for="${CSS.escape(element.id)}"]`);
+        || ownerDocument.querySelector(`label[for="${CSS.escape(element.id)}"]`);
       if (explicitLabel) texts.push(explicitLabel.innerText);
     }
     const wrappingLabel = element.closest("label");
@@ -92,7 +101,7 @@
     const labelledBy = element.getAttribute("aria-labelledby");
     if (labelledBy) {
       for (const id of labelledBy.split(/\s+/)) {
-        const label = root.getElementById?.(id) || document.getElementById(id);
+        const label = root.getElementById?.(id) || ownerDocument.getElementById(id);
         if (label) texts.push(label.innerText || label.textContent);
       }
     }
@@ -100,9 +109,19 @@
     const describedBy = element.getAttribute("aria-describedby");
     if (describedBy) {
       for (const id of describedBy.split(/\s+/)) {
-        const description = root.getElementById?.(id) || document.getElementById(id);
+        const description = root.getElementById?.(id) || ownerDocument.getElementById(id);
         if (description) texts.push(description.innerText || description.textContent);
       }
+    }
+
+    const questionContainer = element.closest(
+      "[role='listitem'], [data-params], fieldset, [role='group'], .Qr7Oae, .form-group, .field, .question, [class*='field'], [class*='question'], li, section"
+    );
+    if (questionContainer) {
+      const heading = questionContainer.querySelector(
+        "legend, [role='heading'], [aria-level], label, h1, h2, h3, h4, h5, .M7eMe, .HoXoMd, [class*='label'], [class*='question'], [data-testid*='label']"
+      );
+      if (heading && heading !== element) texts.push(heading.innerText || heading.textContent);
     }
 
     texts.push(
@@ -111,9 +130,9 @@
       element.getAttribute("name"),
       element.getAttribute("data-testid")
     );
-    const container = element.closest("fieldset, [role='group'], [role='radiogroup'], .form-group, .field, .question, [class*='field'], [class*='question'], li, section, div");
-    if (container) {
-      const heading = container.querySelector("legend, label, h1, h2, h3, h4, h5, [class*='label'], [class*='question'], [data-testid*='label']");
+    const nearbyContainer = element.closest("[role='radiogroup'], div");
+    if (nearbyContainer && nearbyContainer !== questionContainer) {
+      const heading = nearbyContainer.querySelector("legend, label, [role='heading'], h1, h2, h3, h4, h5, [class*='label'], [class*='question'], [data-testid*='label']");
       if (heading && heading !== element) texts.push(heading.innerText || heading.textContent);
     }
 
@@ -136,23 +155,27 @@
     const maxLength = getMaxLength(element);
     const finalValue = maxLength ? value.slice(0, maxLength) : value;
 
+    const view = element.ownerDocument?.defaultView || globalThis;
     element.focus();
-    element.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertText", data: finalValue }));
+    element.dispatchEvent(new view.InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertText", data: finalValue }));
     if (element.isContentEditable) {
-      element.replaceChildren(document.createTextNode(finalValue));
+      element.replaceChildren(element.ownerDocument.createTextNode(finalValue));
     } else {
       setNativeValue(element, finalValue);
     }
-    element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: finalValue }));
-    element.dispatchEvent(new Event("change", { bubbles: true }));
-    element.dispatchEvent(new Event("blur", { bubbles: true }));
+    element.dispatchEvent(new view.InputEvent("input", { bubbles: true, inputType: "insertText", data: finalValue }));
+    element.dispatchEvent(new view.Event("change", { bubbles: true }));
+    element.dispatchEvent(new view.Event("blur", { bubbles: true }));
     return { ok: true, truncated: finalValue.length < value.length };
   }
 
   function setNativeValue(element, value) {
-    const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const view = element.ownerDocument?.defaultView || globalThis;
+    const prototype = element.tagName === "TEXTAREA"
+      ? view.HTMLTextAreaElement?.prototype
+      : view.HTMLInputElement?.prototype;
     const ownSetter = Object.getOwnPropertyDescriptor(element, "value")?.set;
-    const prototypeSetter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+    const prototypeSetter = prototype ? Object.getOwnPropertyDescriptor(prototype, "value")?.set : undefined;
     const setter = prototypeSetter && prototypeSetter !== ownSetter ? prototypeSetter : ownSetter;
     if (setter) setter.call(element, value);
     else element.value = value;
@@ -173,6 +196,19 @@
     return roots;
   }
 
+  function observeSearchRoots(roots = collectSearchRoots(document)) {
+    for (const root of roots) {
+      const target = root.nodeType === 9 ? root.documentElement : root;
+      if (!target || observedRoots.has(target)) continue;
+      const view = root.ownerDocument?.defaultView || root.defaultView || globalThis;
+      const Observer = view.MutationObserver || MutationObserver;
+      const observer = new Observer(handleMutations);
+      observer.observe(target, { childList: true, subtree: true });
+      observedRoots.add(target);
+      observers.push(observer);
+    }
+  }
+
   function findFieldElement(fieldId) {
     for (const root of collectSearchRoots(document)) {
       const element = root.querySelector?.(`[${FIELD_ATTRIBUTE}="${CSS.escape(fieldId)}"]`);
@@ -182,7 +218,8 @@
   }
 
   function isElementVisible(element) {
-    const style = getComputedStyle(element);
+    const view = element.ownerDocument?.defaultView || globalThis;
+    const style = view.getComputedStyle(element);
     if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return false;
     const rect = element.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
